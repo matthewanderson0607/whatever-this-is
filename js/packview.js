@@ -1,5 +1,5 @@
 import { $, $$, esc, icon, fmt, langAttr, copyText, download, today, snack } from './util.js';
-import { songs, thumb, norm, watchUrl } from './songs.js';
+import { songs, norm, watchUrl } from './songs.js';
 import { state, STATUS, mark, moodText, statusOf, saveSettings, fillMarks } from './store.js';
 import * as packs from './packs.js';
 import { audition, current } from './listen.js';
@@ -61,9 +61,9 @@ function tracks() {
 }
 function row({ s, p, i, g, end, title, cc, ver }, o, now) {
   const song = songs.get(s.id), sub = [song?.artist || s.artist, o.group !== 'pack' && packs.codeOf(g).split('–')[0], end && 'Ending', o.sort === 'ver' && o.group !== 'all' && ver && `Update ${ver}`].filter(Boolean).join(' · ');
-  return `<div class="row static${s.id === now ? ' now' : ''}"><button class="row-main" type="button" ${song ? `data-song="${s.id}"` : `data-slot="${i}" data-in="${esc(p.name)}"`}>${song?.yt ? `<img class="cover" alt="" loading="lazy" decoding="async" src="${thumb(song.yt)}">` : `<span class="cover">${icon('library_music')}</span>`}
+  return `<div class="row static${s.id === now ? ' now' : ''}"><button class="row-main" type="button" ${song ? `data-song="${s.id}"` : `data-slot="${i}" data-in="${esc(p.name)}"`}>
     <span class="row-text"><span class="row-title" style="display:block"${langAttr(title)}>${esc(title)}</span><span class="row-sub" style="display:block">${esc(sub)}</span></span>
-    <span class="level" aria-label="${LV[o.diff]} ${level(cc)}, CC ${ccText(cc)}"><b>${level(cc)}</b><small>${cc === '' ? 'Chưa có CC' : ccText(cc.toFixed(1))}</small></span></button></div>`;
+    <span class="level" aria-label="${LV[o.diff]} ${level(cc)}, ${cc === '' ? 'chưa có CC' : `CC ${ccText(cc)}`}"><b>${level(cc).replace('+', '<sup>+</sup>')}</b>${cc === '' ? '' : `<small>${ccText(cc.toFixed(1))}</small>`}</span></button></div>`;
 }
 
 export function exportPacks() {
