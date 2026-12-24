@@ -4,7 +4,7 @@ import { STATUS, MOODS } from './store.js';
 /* Dấu ' chặn bảng tính hiểu nhầm tên bài như "-45" hay "=…" thành số hoặc công thức. */
 export const safe = v => typeof v === 'number' ? String(v) : String(v ?? '').replace(/^(\s*[=+@-])/, "'$1");
 export const csvText = (head, rows) => '﻿' + [head, ...rows].map(r => r.map(v => `"${safe(v).replaceAll('"', '""')}"`).join(',')).join('\r\n');
-/* Mỗi dòng là một chỗ trong pack, kể cả chỗ trống, đủ để dựng lại toàn bộ. */
+/* Mỗi dòng là một bài trong pack, đủ để dựng lại toàn bộ. Pack chưa có bài chiếm một dòng không có Mã BMS. */
 export const PACK_HEAD = ['Thư mục', 'Pack', 'Phần', 'Thứ tự', 'Mã', 'Mã BMS', 'Tên bài', 'Nghệ sĩ', 'CC Easy', 'CC Normal', 'CC Hard', 'CC Expert', 'Level Hard', 'Level Expert', 'Update', 'Update có Expert', 'Đánh giá', 'Số sao', 'Mood', 'Ghi chú', 'Ngày đánh giá', 'Link YouTube'];
 
 /* Bảng tính hay đổi dấu phân cách khi lưu lại, nên đoán theo dòng tiêu đề. */
@@ -37,20 +37,20 @@ export function readCSV(text, fileTime = Date.now()) {
   const each = fn => rows.forEach((r, i) => { if (r.some(x => x.trim())) fn(reader(r), m => warn.push(`Dòng ${i + 2}: ${m}`)); });
   if (has('Thư mục') && has('Pack')) {
     const groups = new Map(), seen = new Set();
+    const ver = v => /^\d+$/.test(v) ? `${v}.0` : v;      // bảng tính đổi 1.0 thành 1
     each((get, bad) => {
       const name = get('Pack'); if (!name) return bad('thiếu tên pack');
       const end = key(get('Phần')) === 'ending', k = JSON.stringify([name, end]);
-      if (!groups.has(k)) groups.set(k, { name: end ? `${name} Ending` : name, type: end ? 'End' : get('Thư mục') || 'Khác', parent: end ? name : '', code: get('Mã'), slots: [] });
-      const g = groups.get(k), order = get('Thứ tự'), raw = get('Mã BMS'); if (!order && !raw) return;      // pack chưa có chỗ nào
-      let id = raw ? Number(raw) : null;
-      if (raw && !(Number.isInteger(id) && id > 0)) { bad(`mã “${raw}” không hợp lệ`); id = null; }
-      else if (id && id < 10000 && !songs.has(id)) { bad(`không có mã ${id}`); id = null; }
-      else if (id && seen.has(id)) { bad(`mã ${id} bị trùng`); id = null; }
-      if (id) seen.add(id);
+      if (!groups.has(k)) groups.set(k, { name: end ? `${name} Ending` : name, type: end ? 'End' : get('Thư mục') || 'Khác', parent: end ? name : '', code: get('Mã'), ver: ver(get('Update')), slots: [] });
+      const g = groups.get(k), order = get('Thứ tự'), raw = get('Mã BMS'); if (!raw) return;
+      const id = Number(raw);
+      if (!(Number.isInteger(id) && id > 0)) { bad(`mã “${raw}” không hợp lệ`); return; }
+      else if (id < 10000 && !songs.has(id)) { bad(`không có mã ${id}`); return; }
+      else if (seen.has(id)) { bad(`mã ${id} bị trùng`); return; }
+      seen.add(id);
       const lv = ['Easy', 'Normal', 'Hard', 'Expert'].map(n => { const t = get(`CC ${n}`), v = Number(t.replace(',', '.')); if (!t) return ''; if (v >= 0 && v < 100) return v; bad(`CC ${n} “${t}” không phải số`); return ''; });
-      const ver = v => /^\d+$/.test(v) ? `${v}.0` : v;      // bảng tính đổi 1.0 thành 1
       g.slots.push({ order: Number(order) || Infinity, code: get('Mã'), id, title: get('Tên bài'), artist: get('Nghệ sĩ'), lv, ver: ver(get('Update')), xver: ver(get('Update có Expert')) });
-      if (id) marks.push(markOf(id, get, 'Số sao', 'Mood', fileTime));
+      marks.push(markOf(id, get, 'Số sao', 'Mood', fileTime));
     });
     const list = [...groups.values()];
     for (const p of list) if (p.parent && !groups.has(JSON.stringify([p.parent, false]))) list.push({ name: p.parent, type: 'Khác', parent: '', code: '', slots: [] });

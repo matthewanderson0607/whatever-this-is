@@ -58,8 +58,7 @@ export const button = (label, cls, fn, ic) => { const b = node(`<button type="bu
 function packOptions(id) {
   const now = packs.packOf(mark(id)), known = packs.find(now);
   return `<option value="">Chưa xếp pack</option>${now && !known ? `<option selected>${esc(now)}</option>` : ''}${packs.groups().flat().map(p => {
-    const n = packs.free(p), on = p.name === now;
-    return `<option value="${esc(p.name)}"${on ? ' selected' : ''}>${esc(packs.label(p))}${on ? '' : n ? ` (còn ${n})` : ' (đầy, thêm chỗ)'}</option>`;
+    return `<option value="${esc(p.name)}"${p.name === now ? ' selected' : ''}>${esc(packs.label(p))} (${p.slots.length} bài)</option>`;
   }).join('')}`;
 }
 

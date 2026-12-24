@@ -16,7 +16,7 @@ const verOrder = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 /* ---------- Tab Pack ---------- */
 const opened = new Set();
 let mode = 'folders';
-const filled = g => [g.reduce((x, p) => x + packs.ids(p).length, 0), g.reduce((x, p) => x + p.slots.length, 0)];
+const count = g => g.reduce((x, p) => x + p.slots.length, 0);
 
 export function draw() {
   const v = $('#view-packs'); if (v.hidden) return;
@@ -30,9 +30,9 @@ function folders() {
   const types = new Map(); for (const g of packs.groups()) types.set(g[0].type, [...(types.get(g[0].type) || []), g]);
   if (!types.size) return `<div class="none"><h2>Chưa có pack nào</h2><p>Tạo thư mục như Story hay Gacha, rồi thêm pack vào trong.</p><div class="wrap"><button type="button" class="btn primary" data-do="new-type">${icon('add')}Thư mục mới</button><button type="button" class="btn" data-do="import">${icon('upload')}Nhập CSV</button></div></div>`;
   return `<div class="folders">${[...types].map(([t, gs]) => {
-    const sum = gs.map(filled).reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
-    return `<details class="folder" data-type="${esc(t)}"${opened.has(t) ? ' open' : ''}><summary>${icon('folder', 'fill')}<span><b>${esc(t || 'Chưa phân loại')}</b><small>${gs.length} pack, ${sum[0]}/${sum[1]} bài</small></span>${icon('expand_more')}</summary>
-      ${gs.map(g => { const [a, b] = filled(g); return `<button type="button" class="pack-row" data-pack="${esc(g[0].name)}"><span><small>${esc(packs.codeOf(g[0]))}</small><b>${esc(g[0].name)}</b></span><i>${a}/${b}</i></button>`; }).join('')}
+    const sum = gs.reduce((x, g) => x + count(g), 0);
+    return `<details class="folder" data-type="${esc(t)}"${opened.has(t) ? ' open' : ''}><summary>${icon('folder', 'fill')}<span><b>${esc(t || 'Chưa phân loại')}</b><small>${gs.length} pack, ${fmt(sum)} bài</small></span>${icon('expand_more')}</summary>
+      ${gs.map(g => `<button type="button" class="pack-row" data-pack="${esc(g[0].name)}"><span><small>${esc(packs.codeOf(g[0]))}</small><b>${esc(g[0].name)}</b></span><i>${fmt(count(g))} bài</i></button>`).join('')}
       <div class="folder-foot"><button type="button" class="btn text" data-do="add-pack">${icon('add')}Thêm pack</button><button type="button" class="btn text" data-do="rename-type">Đổi tên thư mục</button></div></details>`;
   }).join('')}<div class="folder-end"><button type="button" class="btn" data-do="new-type">${icon('add')}Thư mục mới</button><button type="button" class="btn text" data-do="csv">${icon('download')}Xuất CSV</button><button type="button" class="btn text" data-do="import">${icon('upload')}Nhập CSV</button><button type="button" class="btn text" data-do="link">${icon('content_copy')}Chép link sang máy khác</button><button type="button" class="btn text" data-do="clear">${icon('delete')}Xóa hết pack</button></div></div>`;
 }
@@ -49,7 +49,7 @@ function trackBar() {
 }
 function tracks() {
   const o = view(), all = packs.groups().flatMap(g => g.flatMap(p => p.slots.map((s, i) => ({ s, p, i, g: g[0], end: p !== g[0] }))))
-    .filter(x => x.s.id && (o.diff === 2 || x.s.lv[3] !== '')).map(x => ({ ...x, title: packs.slotName(x.s), cc: x.s.lv[o.diff], ver: (o.diff === 3 && x.s.xver) || x.s.ver }));
+    .filter(x => (o.diff === 2 || x.s.lv[3] !== '')).map(x => ({ ...x, title: packs.slotName(x.s), cc: x.s.lv[o.diff], ver: (o.diff === 3 && x.s.xver) || x.s.ver }));
   if (!all.length) return `<div class="none"><h2>${o.diff === 3 ? 'Chưa có bài nào có Expert' : 'Chưa có bài nào trong pack'}</h2><p>${o.diff === 3 ? 'Điền CC Expert cho bài nào thì bài đó hiện ở đây.' : 'Thêm bài vào pack ở mục Thư mục.'}</p></div>`;
   const k = o.desc ? -1 : 1, name = (a, b) => a.title.localeCompare(b.title, 'ja'), cc = (a, b) => (a.cc === '') - (b.cc === '') || (a.cc === '' ? 0 : k * (a.cc - b.cc));   // bài thiếu CC luôn nằm cuối
   all.sort({ title: (a, b) => k * name(a, b), ver: (a, b) => k * verOrder(a.ver, b.ver), cc: (a, b) => cc(a, b) || name(a, b) }[o.sort]);
@@ -69,7 +69,7 @@ function row({ s, p, i, g, end, title, cc, ver }, o, now) {
 export function exportPacks() {
   flushNotes();
   const rows = packs.groups().flatMap(g => g.flatMap(p => (p.slots.length ? p.slots : [null]).map((s, i) => {
-    if (!s) return PACK_HEAD.map((_, k) => [g[0].type, g[0].name, p === g[0] ? 'Chính' : 'Ending', '', p.code][k] ?? '');      // pack chưa có chỗ nào
+    if (!s) return PACK_HEAD.map((_, k) => [g[0].type, g[0].name, p === g[0] ? 'Chính' : 'Ending', '', p.code][k] ?? (k === 14 ? p.ver : ''));      // pack chưa có bài nào
     const song = songs.get(s.id), m = s.id ? mark(s.id) : {}, lv = k => s.lv[k] === '' ? '' : level(s.lv[k]);
     return [g[0].type, g[0].name, p === g[0] ? 'Chính' : 'Ending', i + 1, s.code, s.id ?? '', s.id ? packs.slotName(s) : '', song?.artist || s.artist, ...s.lv, lv(2), lv(3), s.ver, s.xver, STATUS[m.s]?.name, m.diff, moodText(m), m.note, m.s && m.at ? new Date(m.at).toLocaleDateString('sv-SE') : '', song?.yt ? watchUrl(song) : ''];
   })));
@@ -116,14 +116,14 @@ function run(ops, message = 'Đã lưu') { const [undo] = [ops].flat().map(op =>
 function saving(help, ops, then, message) { try { run(ops, message); } catch (e) { help.textContent = e.message; return; } then(); }
 export function openPack(name) {
   flushNotes(); const g = packs.groups().find(x => x.some(p => p.name === name)); if (!g) return closeSheet();
-  const el = node(`<div>${addForm}<p class="help" role="status"></p>${g.map(p => `${p === g[0] ? '' : '<div class="label sub">Ending</div>'}<ol class="slots">${p.slots.map((s, i) => `<li>
-    <button type="button" class="slot" data-p="${esc(p.name)}" data-i="${i}"><small>${esc(s.code)}</small><b${s.id ? langAttr(packs.slotName(s)) : ' class="blank"'}>${s.id ? esc(packs.slotName(s)) : 'Còn trống'}</b><span>${s.lv.some(x => x !== '') ? s.lv.map(ccText).join(' / ') : ''}</span></button>
+  const el = node(`<div>${addForm(g)}<p class="help" role="status"></p>${g.map(p => `${p === g[0] ? '' : '<div class="label sub">Ending</div>'}${p.slots.length ? '' : '<p class="help">Chưa có bài nào.</p>'}<ol class="slots">${p.slots.map((s, i) => `<li>
+    <button type="button" class="slot" data-p="${esc(p.name)}" data-i="${i}"><small>${esc(s.code)}</small><b${langAttr(packs.slotName(s))}>${esc(packs.slotName(s))}</b><span>${s.lv.some(x => x !== '') ? s.lv.map(ccText).join(' / ') : ''}</span></button>
     <button type="button" class="icon-btn" data-up="${i}" data-p="${esc(p.name)}" aria-label="Đưa lên trên"${i ? '' : ' disabled'}>${icon('expand_more', 'flip')}</button></li>`).join('')}</ol>`).join('')}
     <div class="group wrap"></div></div>`), help = $('[role=status]', el), again = () => openPack(name);
-  $('.group.wrap', el).append(button('Điền CC cả pack', '', () => openCC(name)), button('Thêm một chỗ', '', () => saving(help, { op: 'addSlot', name: g[0].name }, again)),
+  $('.group.wrap', el).append(button('Điền CC cả pack', '', () => openCC(name)), button('Tìm bài để thêm', '', () => { const p = packs.find($('[data-part]', el)?.value || g[0].name); openSlot(p.name, p.slots.length); }, 'search'),
     ...(g.length < 2 ? [button('Thêm Ending', '', () => saving(help, { op: 'addEnding', name: g[0].name }, again))] : []),
     button('Đổi tên, đổi thư mục', '', () => openPackForm(g[0])), button('Xóa pack', 'danger', () => confirmDelete(g)));
-  bindAdd(el, g[0], help, again);
+  bindAdd(el, g[0].name, help, again);
   el.addEventListener('click', e => {
     const s = e.target.closest('.slot'), u = e.target.closest('[data-up]');
     if (s) openSlot(s.dataset.p, +s.dataset.i);
@@ -132,31 +132,31 @@ export function openPack(name) {
   openSheet(packs.label(g[0]), el, []);
 }
 function confirmClear() {
-  const all = packs.packs(), n = filled(all)[0], g = packs.groups().length;
+  const all = packs.packs(), n = count(all), g = packs.groups().length;
   openSheet('Xóa hết pack?', node(`<p>${fmt(g)} pack${n ? ` với ${fmt(n)} bài` : ''} và mọi CC đã điền sẽ bị xóa khỏi máy này. Sao, mood và ghi chú của bài vẫn giữ nguyên.</p>`),
     [button('Hủy', 'text', closeSheet), button('Xóa hết', 'danger', async () => { run({ op: 'clear' }, 'Đã xóa hết pack'); await closeSheet(); }, 'delete')]);
 }
 function confirmDelete(g) {
-  const n = filled(g)[0];
+  const n = count(g);
   openSheet('Xóa pack?', node(`<p>${esc(g[0].name)}${g.length > 1 ? ' và phần Ending' : ''} sẽ bị xóa.${n ? ` ${fmt(n)} bài trong đó trở lại trạng thái chưa xếp pack, đánh giá vẫn giữ nguyên.` : ''}</p>`),
     [button('Quay lại', 'text', () => openPack(g[0].name), 'arrow_back'), button('Xóa', 'danger', async () => { run({ op: 'delPack', name: g[0].name }, 'Đã xóa pack'); await closeSheet(); }, 'delete')]);
 }
 function openSlot(name, i) {
-  const p = packs.find(name), s = p?.slots[i]; if (!s) return closeSheet();
-  let id = s.id, title = s.id ? packs.slotName(s) : '';
+  const p = packs.find(name), mk = p && i === p.slots.length, s = mk ? packs.draft(p) : p?.slots[i]; if (!s) return closeSheet();
+  let id = s.id, title = mk ? '' : packs.slotName(s);
   const el = node(`<div><div class="group picked"><b></b><span class="wrap"></span></div>
     ${s.id && !songs.has(s.id) ? `<div class="group two"><label class="field"><span>Tên bài</span><input data-title maxlength="150" autocomplete="off" value="${esc(s.title)}"></label><label class="field"><span>Nghệ sĩ</span><input data-artist maxlength="150" autocomplete="off" value="${esc(s.artist)}"></label></div>` : ''}
-    <div class="group"><label class="field"><span>Tìm bài để đặt vào đây</span><input data-q autocomplete="off" spellcheck="false" placeholder="Tên bài, nghệ sĩ hoặc ID"></label><div class="picks"></div></div>
+    <div class="group"><label class="field"><span>${mk ? 'Tìm bài' : 'Đổi sang bài khác'}</span><input data-q autocomplete="off" spellcheck="false" placeholder="Tên bài, nghệ sĩ hoặc ID"></label><div class="picks"></div></div>
     <div class="group four">${LV.map((n, k) => `<label class="field"><span>${n}</span><input inputmode="decimal" maxlength="5" autocomplete="off" data-lv="${k}" value="${s.lv[k] === '' ? '' : ccText(s.lv[k])}"></label>`).join('')}</div>
     <div class="group two"><label class="field"><span>Update</span><input data-ver maxlength="12" autocomplete="off" placeholder="1.0" value="${esc(s.ver)}"></label>
       <label class="field"><span>Update có Expert</span><input data-xver maxlength="12" autocomplete="off" placeholder="Như trên" value="${esc(s.xver)}"></label></div>
     <div class="group two"><label class="field"><span>Mã</span><input data-code maxlength="20" autocomplete="off" value="${esc(s.code)}"></label>
-      <label class="field pick"><span>Chuyển sang pack</span><select><option value="">Giữ nguyên</option>${packs.groups().flat().filter(q => q.name !== name).map(q => `<option value="${esc(q.name)}">${esc(packs.label(q))}${packs.free(q) ? '' : ' (đầy, thêm chỗ)'}</option>`).join('')}</select>${icon('expand_more')}</label></div>
+      <label class="field pick"${mk ? ' hidden' : ''}><span>Chuyển sang pack</span><select><option value="">Giữ nguyên</option>${packs.groups().flat().filter(q => q.name !== name).map(q => `<option value="${esc(q.name)}">${esc(packs.label(q))}</option>`).join('')}</select>${icon('expand_more')}</label></div>
     <div class="group"></div><p class="help" role="status"></p></div>`), help = $('[role=status]', el), q = $('[data-q]', el), move = $('select', el), box = $('.picks', el), back = () => openPack(name);
   const setLv = v => $$('[data-lv]', el).forEach((x, k) => { x.value = v[k]; });
   const paint = () => {
-    $('.picked b', el).textContent = id ? title : 'Còn trống'; $('.picked b', el).lang = id ? 'ja' : ''; move.disabled = !s.id || id !== s.id;
-    $('.picked .wrap', el).replaceChildren(...(id && songs.get(id)?.yt ? [button('Nghe', '', async () => { await closeSheet(); audition(id); go('listen'); }, 'play_arrow')] : []), ...(id ? [button('Gỡ bài', '', () => { id = null; setLv(['', '', '', '']); move.value = ''; paint(); }, 'close')] : []));
+    $('.picked b', el).textContent = id ? title : 'Chưa chọn bài'; $('.picked b', el).lang = id ? 'ja' : ''; move.disabled = mk || id !== s.id;
+    $('.picked .wrap', el).replaceChildren(...(id && songs.get(id)?.yt ? [button('Nghe', '', async () => { await closeSheet(); audition(id); go('listen'); }, 'play_arrow')] : []));
   };
   const suggest = () => {
     const t = norm(q.value).trim(), can = x => !packs.packInApp(x.id) && x.id !== id;
@@ -167,24 +167,25 @@ function openSlot(name, i) {
   box.onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; if (id !== null) setLv(['', '', '', '']); id = +b.dataset.id; title = packs.songName(id); q.value = ''; move.value = ''; paint(); suggest(); };
   const save = button('Lưu', 'primary', () => {
     const lv = $$('[data-lv]', el).map(x => { const t = x.value.trim().replace(',', '.'); return t === '' ? '' : Number(t); }), code = $('[data-code]', el).value.trim(), ver = $('[data-ver]', el).value.trim(), xver = $('[data-xver]', el).value.trim();
-    const own = id && id === s.id ? { title: $('[data-title]', el)?.value, artist: $('[data-artist]', el)?.value } : {};
-    // Lưu nội dung trước, chuyển pack sau: ô vừa lưu vẫn ở đúng vị trí i.
+    if (!id) { help.textContent = 'Chọn một bài đã nhé.'; return; }
+    const own = id === s.id ? { title: $('[data-title]', el)?.value, artist: $('[data-artist]', el)?.value } : {};
+    // Lưu nội dung trước, chuyển pack sau: bài vừa lưu vẫn ở đúng vị trí i.
     saving(help, [{ op: 'slot', name, i, id, code, lv, ver, xver, ...own }, ...(move.value ? [{ op: 'move', name, i, to: move.value }] : [])], back);
   }, 'check');
-  el.lastElementChild.previousElementSibling.append(button('Xóa chỗ này', 'danger', () => saving(help, { op: 'delSlot', name, i }, () => openPack(p.parent || name), 'Đã xóa'), 'delete'));
-  openSheet(`${s.code}, bài ${i + 1}`, el, [button('Quay lại', 'text', back, 'arrow_back'), save]);
+  if (!mk) el.lastElementChild.previousElementSibling.append(button('Gỡ khỏi pack', 'danger', () => saving(help, { op: 'delSlot', name, i }, () => openPack(p.parent || name), 'Đã gỡ khỏi pack'), 'delete'));
+  openSheet(mk ? 'Thêm bài' : `${s.code}, bài ${i + 1}`, el, [button('Quay lại', 'text', back, 'arrow_back'), save]);
 }
 /* p: sửa pack có sẵn. type: tạo pack trong thư mục đó, bỏ trống là tạo thư mục mới. */
 export function openPackForm(p, type = '') {
-  const types = [...new Set(packs.packs().map(x => x.type).filter(Boolean))], vers = packs.packs().flatMap(x => x.slots.map(s => s.ver)).sort(verOrder), mk = !p && !type;
+  const types = [...new Set(packs.packs().map(x => x.type).filter(Boolean))], vers = packs.packs().flatMap(x => [x.ver, ...x.slots.map(s => s.ver)]).filter(Boolean).sort(verOrder), mk = !p && !type;
   const el = node(`<div><div class="group"><label class="field"><span>Thư mục</span><input data-f="type" maxlength="40" autocomplete="off" list="pack-types" placeholder="Story, Gacha, Event…" value="${esc(p?.type ?? type)}"></label></div>
     <div class="group"><label class="field"><span>${mk ? 'Tên pack đầu tiên' : 'Tên pack'}</span><input data-f="name" maxlength="150" autocomplete="off" value="${esc(p?.name)}"></label></div>
-    ${p ? '' : `<div class="group three"><label class="field"><span>Mã pack</span><input data-f="code" maxlength="20" autocomplete="off" placeholder="ST04"></label><label class="field"><span>Số bài</span><input data-f="count" inputmode="numeric" maxlength="2" value="5"></label><label class="field"><span>Update</span><input data-f="ver" maxlength="12" autocomplete="off" value="${esc(vers.at(-1) || '1.0')}"></label></div>`}
-    <datalist id="pack-types">${types.map(t => `<option value="${esc(t)}">`).join('')}</datalist><p class="help" role="status">${p ? '' : mk ? 'Thư mục cần ít nhất một pack.' : 'Hết chỗ thì app tự thêm, nên số bài chỉ cần ước lượng.'}</p></div>`), help = $('[role=status]', el), val = k => $(`[data-f=${k}]`, el)?.value.trim();
+    ${p ? '' : `<div class="group two"><label class="field"><span>Mã pack</span><input data-f="code" maxlength="20" autocomplete="off" placeholder="ST04"></label><label class="field"><span>Update</span><input data-f="ver" maxlength="12" autocomplete="off" value="${esc(vers.at(-1) || '1.0')}"></label></div>`}
+    <datalist id="pack-types">${types.map(t => `<option value="${esc(t)}">`).join('')}</datalist><p class="help" role="status">${p ? '' : mk ? 'Thư mục cần ít nhất một pack.' : 'Pack bao nhiêu bài cũng được, thêm dần sau.'}</p></div>`), help = $('[role=status]', el), val = k => $(`[data-f=${k}]`, el)?.value.trim();
   const save = button('Lưu', 'primary', () => {
     const name = val('name'), t = val('type'); if (!name || !t || (!p && !val('code'))) { help.textContent = 'Điền đủ các ô đã nhé.'; return; }
     opened.add(t);
-    saving(help, p ? { op: 'rename', name: p.name, to: name, type: t } : { op: 'addPack', name, type: t, code: val('code'), count: +val('count'), ver: val('ver') }, () => openPack(name));
+    saving(help, p ? { op: 'rename', name: p.name, to: name, type: t } : { op: 'addPack', name, type: t, code: val('code'), ver: val('ver') }, () => openPack(name));
   }, 'check');
   openSheet(p ? 'Đổi tên, đổi thư mục' : mk ? 'Thư mục mới' : 'Thêm pack', el, [...(p ? [button('Quay lại', 'text', () => openPack(p.name), 'arrow_back')] : []), save]);
 }
@@ -201,25 +202,26 @@ function openFolderForm(type) {
 const ccInputs = (lv = ['', '', '', '']) => LV.map((n, k) => `<label class="field"><span>${n}</span><input inputmode="decimal" maxlength="5" autocomplete="off" data-cc="${k}" value="${lv[k] === '' ? '' : ccText(lv[k])}"></label>`).join('');
 const readCC = root => $$('[data-cc]', root).map(x => { const t = x.value.trim().replace(',', '.'); return t === '' ? '' : Number(t); });
 const badCC = lv => lv.some(x => x !== '' && !(x >= 0 && x < 100));
-const addForm = `<form class="add"><div class="add-line"><label class="field"><span>Thêm bài bằng mã</span><input data-ids inputmode="numeric" autocomplete="off" placeholder="Ví dụ 1406"></label><button class="btn primary" type="submit" disabled>Thêm</button></div>
-  <p class="help" data-found aria-live="polite">Dán nhiều mã cùng lúc cũng được.</p><div class="two own" hidden><label class="field"><span>Tên bài</span><input data-title maxlength="150" autocomplete="off"></label><label class="field"><span>Nghệ sĩ</span><input data-artist maxlength="150" autocomplete="off"></label></div><div class="four" hidden>${ccInputs()}</div></form>`;
-function bindAdd(el, p, help, again) {
+const addForm = g => `<form class="add"><div class="add-line"><label class="field"><span>Thêm bài bằng mã</span><input data-ids inputmode="numeric" autocomplete="off" placeholder="Ví dụ 1406"></label><button class="btn primary" type="submit" disabled>Thêm</button></div>
+  <p class="help" data-found aria-live="polite">Dán nhiều mã cùng lúc cũng được.</p><div class="two own" hidden><label class="field"><span>Tên bài</span><input data-title maxlength="150" autocomplete="off"></label><label class="field"><span>Nghệ sĩ</span><input data-artist maxlength="150" autocomplete="off"></label></div><div class="four" hidden>${ccInputs()}</div>
+  ${g.length > 1 ? `<label class="field pick part"><span>Thêm vào</span><select data-part>${g.map(p => `<option value="${esc(p.name)}">${p === g[0] ? 'Phần chính' : 'Ending'}</option>`).join('')}</select>${icon('expand_more')}</label>` : ''}</form>`;
+function bindAdd(el, name, help, again) {
   const form = $('.add', el), input = $('[data-ids]', form), found = $('[data-found]', form), cc = $('.four', form), own = $('.own', form), go1 = $('[type=submit]', form); let ids = [];
   input.oninput = () => {
     ids = [...new Set((input.value.match(/\d+/g) || []).map(Number))]; cc.hidden = ids.length !== 1; own.hidden = ids.length !== 1 || ids[0] < 10000;
-    const bad = ids.map(i => packs.packInApp(i) ? `${packs.songName(i)} đã nằm ở ${packs.packInApp(i)}` : i < 10000 && !songs.has(i) ? `Không có mã ${i}` : i >= 10000 && ids.length > 1 ? `Mã ${i} là bài ngoài danh sách, hãy thêm riêng` : '').filter(Boolean), over = ids.length - p.slots.filter(s => !s.id).length;
+    const bad = ids.map(i => packs.packInApp(i) ? `${packs.songName(i)} đã nằm ở ${packs.packInApp(i)}` : i < 10000 && !songs.has(i) ? `Không có mã ${i}` : i >= 10000 && ids.length > 1 ? `Mã ${i} là bài ngoài danh sách, hãy thêm riêng` : '').filter(Boolean);
     go1.disabled = !ids.length || bad.length > 0 || ids.length > 30;
     found.textContent = !ids.length ? 'Dán nhiều mã cùng lúc cũng được.' : bad.length ? bad.join('; ') : ids.length > 30 ? 'Mỗi lần tối đa 30 bài.'
-      : `${ids.map(i => songs.get(i)?.title || 'Bài ngoài danh sách BMS, điền tên ở dưới').join(', ')}${over > 0 ? `. Pack hết chỗ, sẽ thêm ${over} chỗ mới` : ''}`;
+      : `${ids.map(i => songs.get(i)?.title || 'Bài ngoài danh sách BMS, điền tên ở dưới').join(', ')}`;
   };
   form.onsubmit = e => {
     e.preventDefault(); if (go1.disabled) return; const lv = readCC(cc);
     if (ids.length === 1 && badCC(lv)) { help.textContent = 'CC phải là số, ví dụ 11,5.'; return; }
-    saving(help, { op: 'addSongs', name: p.name, items: ids.map(id => ({ id, lv: ids.length === 1 ? lv : null, title: own.hidden ? '' : $('[data-title]', form).value, artist: own.hidden ? '' : $('[data-artist]', form).value })) }, again);
+    saving(help, { op: 'addSongs', name: $('[data-part]', form)?.value || name, items: ids.map(id => ({ id, lv: ids.length === 1 ? lv : null, title: own.hidden ? '' : $('[data-title]', form).value, artist: own.hidden ? '' : $('[data-artist]', form).value })) }, again);
   };
 }
 function openCC(name) {
-  const g = packs.groups().find(x => x.some(p => p.name === name)), rows = g.flatMap(p => p.slots.filter(s => s.id).map(s => ({ p, s })));
+  const g = packs.groups().find(x => x.some(p => p.name === name)), rows = g.flatMap(p => p.slots.map(s => ({ p, s })));
   const el = node(`<div>${rows.length ? '' : '<p>Pack chưa có bài nào.</p>'}${rows.map(({ s }) => `<fieldset class="group cc"><legend${langAttr(packs.slotName(s))}>${esc(packs.slotName(s))}</legend><div class="four">${ccInputs(s.lv)}</div></fieldset>`).join('')}<p class="help" role="status"></p></div>`), help = $('[role=status]', el), back = () => openPack(name);
   const save = button('Lưu', 'primary', () => {
     const now = $$('.cc', el).map(readCC); if (now.some(badCC)) { help.textContent = 'CC phải là số, ví dụ 11,5.'; return; }
