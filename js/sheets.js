@@ -7,6 +7,7 @@ import * as player from './player.js';
 import { SWATCHES, tone } from './theme.js';
 import { go } from './main.js';
 import { searchFor, tabSongs } from './lists.js';
+import { exportPacks } from './packview.js';
 
 /* ---------- Khung bảng: vuốt xuống, nút Back và Esc đều đóng được ---------- */
 const sheet = $('#sheet'), bodyEl = $('#sheet-body'), foot = $('#sheet-foot'), scrim = $('#scrim');
@@ -256,7 +257,7 @@ export function openSettings() {
   const data = node('<div class="group"><div class="label">Dữ liệu</div><p class="help" style="margin:0 0 12px">Tiến độ và pack chỉ nằm trong trình duyệt này. Hãy sao lưu trước khi đổi máy hoặc xóa dữ liệu trình duyệt.</p><div class="stackbtn"></div></div>');
   $('.stackbtn', data).append(
     button('Sao lưu ra JSON', '', saveBackup, 'download'), button('Nhập bản sao lưu', '', () => $('#file').click(), 'upload'),
-    button('Xuất danh sách CSV, TSV', '', () => openExport(), 'library_music'), button(`Bài đã dùng trong game${state.used.size ? ` (${state.used.size})` : ''}`, '', openUsed, 'block'),
+    button('Xuất bài đã đánh giá ra CSV', '', () => openExport(), 'library_music'), ...(state.packs.length ? [button('Xuất pack ra CSV', '', exportPacks, 'folder')] : []), button(`Bài đã dùng trong game${state.used.size ? ` (${state.used.size})` : ''}`, '', openUsed, 'block'),
     button('Xóa toàn bộ tiến độ', 'danger', confirmReset, 'delete'));
   el.append(theme, color);
   if (navigator.vibrate && matchMedia('(pointer:coarse)').matches) el.append(node('<div class="group"></div>')), el.lastChild.append(toggle('haptics', 'Rung khi vuốt'));
@@ -290,7 +291,8 @@ const HEAD = ['Mã BMS', 'Rank', 'Tên bài', 'Artist', 'Event', 'BPM min', 'BPM
 const rowsOf = list => list.map(s => { const m = mark(s.id); return [s.id, s.rank, s.title, s.artist, s.event, s.bpmMin, s.bpmMax, s.views, s.yt ? watchUrl(s) : '', STATUS[m.s]?.name, m.diff, moodText(m), m.note, m.pack, m.level, s.bof, s.genre, m.s && m.at ? new Date(m.at).toLocaleDateString('sv-SE') : '']; });
 /* Dấu ' chặn bảng tính hiểu nhầm tên bài như "-45" hay "=…" thành số hoặc công thức. */
 const safe = v => typeof v === 'number' ? String(v) : String(v ?? '').replace(/^(\s*[=+@-])/, "'$1");
-export const toCSV = list => '﻿' + [HEAD, ...rowsOf(list)].map(r => r.map(v => `"${safe(v).replaceAll('"', '""')}"`).join(',')).join('\r\n');
+export const csvText = (head, rows) => '﻿' + [head, ...rows].map(r => r.map(v => `"${safe(v).replaceAll('"', '""')}"`).join(',')).join('\r\n');
+export const toCSV = list => csvText(HEAD, rowsOf(list));
 export const toTSV = list => [HEAD, ...rowsOf(list)].map(r => r.map(v => safe(v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
 export function openExport(fixed) {
   flushNotes();

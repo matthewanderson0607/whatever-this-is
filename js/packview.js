@@ -1,9 +1,9 @@
-import { $, $$, esc, icon, fmt, langAttr, copyText, snack } from './util.js';
-import { songs, thumb, norm } from './songs.js';
-import { state, mark, statusOf, saveSettings } from './store.js';
+import { $, $$, esc, icon, fmt, langAttr, copyText, download, today, snack } from './util.js';
+import { songs, thumb, norm, watchUrl } from './songs.js';
+import { state, mark, moodText, statusOf, saveSettings } from './store.js';
 import * as packs from './packs.js';
 import { audition, current } from './listen.js';
-import { node, button, openSheet, closeSheet, flushNotes } from './sheets.js';
+import { node, button, openSheet, closeSheet, flushNotes, csvText } from './sheets.js';
 import { rowClick, tabSongs } from './lists.js';
 import { go } from './main.js';
 
@@ -33,7 +33,7 @@ function folders() {
     return `<details class="folder" data-type="${esc(t)}"${opened.has(t) ? ' open' : ''}><summary>${icon('folder', 'fill')}<span><b>${esc(t || 'Chưa phân loại')}</b><small>${gs.length} pack, ${sum[0]}/${sum[1]} bài</small></span>${icon('expand_more')}</summary>
       ${gs.map(g => { const [a, b] = filled(g); return `<button type="button" class="pack-row" data-pack="${esc(g[0].name)}"><span><small>${esc(packs.codeOf(g[0]))}</small><b>${esc(g[0].name)}</b></span><i>${a}/${b}</i></button>`; }).join('')}
       <div class="folder-foot"><button type="button" class="btn text" data-do="add-pack">${icon('add')}Thêm pack</button><button type="button" class="btn text" data-do="rename-type">Đổi tên thư mục</button></div></details>`;
-  }).join('')}<div class="folder-end"><button type="button" class="btn" data-do="new-type">${icon('add')}Thư mục mới</button><button type="button" class="btn text" data-do="link">${icon('content_copy')}Chép link sang máy khác</button><button type="button" class="btn text" data-do="clear">${icon('delete')}Xóa hết pack</button></div></div>`;
+  }).join('')}<div class="folder-end"><button type="button" class="btn" data-do="new-type">${icon('add')}Thư mục mới</button><button type="button" class="btn text" data-do="csv">${icon('download')}Xuất CSV</button><button type="button" class="btn text" data-do="link">${icon('content_copy')}Chép link sang máy khác</button><button type="button" class="btn text" data-do="clear">${icon('delete')}Xóa hết pack</button></div></div>`;
 }
 
 /* ---------- Tracklist ---------- */
@@ -65,6 +65,17 @@ function row({ s, p, i, g, end, title, cc, ver }, o, now) {
     <span class="level" aria-label="${LV[o.diff]} ${level(cc)}, CC ${ccText(cc)}"><b>${level(cc)}</b><small>${cc === '' ? 'Chưa có CC' : ccText(cc.toFixed(1))}</small></span></button></div>`;
 }
 
+/* Mỗi dòng là một chỗ trong pack, kể cả chỗ trống, đủ để dựng lại toàn bộ. */
+const CSV = ['Thư mục', 'Pack', 'Phần', 'Thứ tự', 'Mã', 'Mã BMS', 'Tên bài', 'Nghệ sĩ', 'CC Easy', 'CC Normal', 'CC Hard', 'CC Expert', 'Level Hard', 'Level Expert', 'Update', 'Update có Expert', 'Số sao', 'Mood', 'Ghi chú', 'Link YouTube'];
+export function exportPacks() {
+  flushNotes();
+  const rows = packs.groups().flatMap(g => g.flatMap(p => p.slots.map((s, i) => {
+    const song = songs.get(s.id), m = s.id ? mark(s.id) : {}, lv = k => s.lv[k] === '' ? '' : level(s.lv[k]);
+    return [g[0].type, g[0].name, p === g[0] ? 'Chính' : 'Ending', i + 1, s.code, s.id ?? '', s.id ? packs.slotName(s) : '', song?.artist || s.artist, ...s.lv, lv(2), lv(3), s.ver, s.xver, m.diff, moodText(m), m.note, song?.yt ? watchUrl(song) : ''];
+  })));
+  if (!rows.length) return snack('Chưa có pack nào để xuất');
+  download(csvText(CSV, rows), `bms-pack-${today()}.csv`, 'text/csv;charset=utf-8'); snack(`Đã xuất ${fmt(packs.groups().length)} pack ra CSV`);
+}
 async function copyLink() { try { snack(await copyText(await packs.toLink()) ? 'Đã chép link. Mở link đó trên máy kia để nhập pack.' : 'Trình duyệt không cho sao chép'); } catch { snack('Trình duyệt này không tạo được link. Hãy dùng Sao lưu trong Cài đặt.'); } }
 /* Mở link có #pack=…: luôn hỏi trước khi nhập. */
 export async function openLink() {
@@ -84,7 +95,7 @@ export function build() {
     else if (d.group) setView({ group: d.group }); else if (d.diff) setView({ diff: +d.diff });
     else if (d.sort) { const o = view(); setView({ sort: d.sort, desc: o.sort === d.sort ? !o.desc : false }); }
     else if (d.pack) openPack(d.pack); else if (d.slot) openSlot(d.in, +d.slot); else if (d.song) rowClick(e);
-    else ({ link: copyLink, clear: confirmClear, 'add-pack': () => openPackForm(null, type), 'rename-type': () => openFolderForm(type), 'new-type': () => openPackForm() })[d.do]?.();
+    else ({ link: copyLink, csv: exportPacks, clear: confirmClear, 'add-pack': () => openPackForm(null, type), 'rename-type': () => openFolderForm(type), 'new-type': () => openPackForm() })[d.do]?.();
   });
 }
 

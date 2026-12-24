@@ -1,5 +1,5 @@
 /* Giữ ứng dụng mở được khi mạng yếu. Không đụng tới bất kỳ yêu cầu nào của YouTube. */
-const CACHE = 'tham-nhac-v9';
+const CACHE = 'tham-nhac-v10';
 const FILES = ['./', 'index.html', 'css/app.css', 'data/songs.json', 'manifest.webmanifest', 'icons/icon.svg',
   ...['main', 'util', 'theme', 'songs', 'store', 'packs', 'packview', 'player', 'listen', 'lists', 'sheets'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
