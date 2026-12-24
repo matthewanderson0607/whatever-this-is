@@ -1,10 +1,10 @@
-import { pending } from './packs.js';
+import * as packview from './packview.js';
 import { $, $$, esc, icon, badge, fmt, langAttr, snack } from './util.js';
 import { songs, events, RANKS, thumb, emptyFilter, filterCount, matcher, bpmText, videoCount } from './songs.js';
 import { state, STATUS, moodText, statusOf, isRated, mark, saveBroken, changed } from './store.js';
 import { ERRORS } from './player.js';
 import { current, audition, isWide, setSource } from './listen.js';
-import { openDetail, openFilter, openExport, openPacks, openSettings, songForm } from './sheets.js';
+import { openDetail, openFilter, openExport, openSettings, songForm } from './sheets.js';
 import { go } from './main.js';
 
 export function rowHTML(s, sub) {
@@ -111,7 +111,7 @@ export function tabSongs(k) {
   return l.sort((a, b) => (b.at || 0) - (a.at || 0)).map(m => songs.get(m.id));
 }
 function buildLibrary() {
-  $('#view-library').innerHTML = `<div class="view-head"><h1>Danh sách</h1><button class="btn" id="l-packs" type="button">${icon('sync')}<span></span></button><button class="icon-btn" id="l-export" type="button" aria-label="Xuất danh sách">${icon('download')}</button><button class="icon-btn" type="button" data-open="settings" aria-label="Cài đặt">${icon('settings')}</button></div>
+  $('#view-library').innerHTML = `<div class="view-head"><h1>Danh sách</h1><a class="icon-btn" href="#stats" aria-label="Tiến độ" title="Tiến độ">${icon('bar_chart')}</a><button class="icon-btn" id="l-export" type="button" aria-label="Xuất danh sách">${icon('download')}</button><button class="icon-btn" type="button" data-open="settings" aria-label="Cài đặt">${icon('settings')}</button></div>
     <div class="strip" id="l-tabs" role="group" aria-label="Nhóm"></div><div class="result" id="l-extra" hidden></div><div class="scroll" id="l-scroll"></div>`;
   libList = new VList($('#l-scroll'), s => {
     const m = mark(s.id);
@@ -120,7 +120,7 @@ function buildLibrary() {
     if (m.moods || m.note || m.pack) return esc([m.pack, moodText(m), m.note, s.artist].filter(Boolean).join(' · '));
   });
   $('#l-tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; drawLibrary(); } };
-  $('#l-export').onclick = () => openExport(); $('#l-packs').onclick = openPacks;
+  $('#l-export').onclick = () => openExport();
   $('#l-extra').onclick = e => {
     const a = e.target.closest('[data-x]')?.dataset.x;
     if (a === 'later') { setSource('later'); go('listen'); }
@@ -129,7 +129,6 @@ function buildLibrary() {
 }
 export const showTab = t => { tab = t; go('library'); drawLibrary(); };
 export function drawLibrary(keep) {
-  const n = pending().length; $('#l-packs span:last-child').textContent = n ? `Pack (${fmt(n)})` : 'Pack'; $('#l-packs').classList.toggle('primary', n > 0);
   $('#l-tabs').innerHTML = TABS.map(([k, n]) => `<button class="chip" type="button" data-tab="${k}" aria-pressed="${k === tab}">${n}<small>${fmt(tabSongs(k).length)}</small></button>`).join('');
   $('#l-tabs [aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const list = tabSongs(tab), x = $('#l-extra');
@@ -152,7 +151,7 @@ export function drawStats() {
   const kinds = ['love', 'keep', 'reject', 'later'];
   const wav = () => { const X = 4 + p * 592; let d = ''; for (let x = 3; x <= X; x += 3) d += `${d ? 'L' : 'M'}${x} ${(7 + 3 * Math.sin(x / 7)).toFixed(1)}`; return `<svg class="line" viewBox="0 0 600 14" aria-hidden="true"><path class="a" d="${X > 9 ? d : 'M3 7h.1'}"/><path class="b" d="M${Math.min(597, X + 11)} 7H597"/></svg>`; };
   const top = $('.scroll', v)?.scrollTop || 0;
-  v.innerHTML = `<div class="view-head"><h1>Tiến độ</h1><button class="icon-btn" type="button" data-open="settings" aria-label="Cài đặt">${icon('settings')}</button></div>
+  v.innerHTML = `<div class="view-head"><a class="icon-btn back" href="#library" aria-label="Về Danh sách">${icon('arrow_back')}</a><h1>Tiến độ</h1><button class="icon-btn" type="button" data-open="settings" aria-label="Cài đặt">${icon('settings')}</button></div>
     <div class="scroll"><div class="stats"><div class="big">${fmt(heard)}</div><p>trên ${fmt(videoCount)} bài có video${todayN ? `, hôm nay ${fmt(todayN)} bài` : ''}</p>${wav()}
     ${heard + n.later ? `<div class="split" aria-hidden="true">${kinds.filter(k => n[k]).map(k => `<i style="flex:${n[k]};background:var(--${k})"></i>`).join('')}</div>` : '<div style="height:20px"></div>'}
     <div class="legend">${kinds.map(k => `<a href="#library" data-tab="${k}"><span style="color:var(--${k});display:flex">${icon(STATUS[k].icon)}</span>${STATUS[k].name}<b>${fmt(n[k])}</b></a>`).join('')}</div>
@@ -177,5 +176,5 @@ export function buildLists() {
   $('#view-listen').addEventListener('click', e => { if (e.target.closest('.row')) rowClick(e); });
 }
 export function drawView(view, keep) {
-  if (view === 'search') drawSearch(keep); else if (view === 'library') drawLibrary(keep); else if (view === 'stats') drawStats(); else drawNow();
+  if (view === 'search') drawSearch(keep); else if (view === 'library') drawLibrary(keep); else if (view === 'packs') packview.draw(); else if (view === 'stats') drawStats(); else drawNow();
 }

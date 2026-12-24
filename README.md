@@ -20,7 +20,7 @@ Mở <http://localhost:8090>. Không mở trực tiếp `index.html`: YouTube t�
 
 ## Xếp pack và cập nhật Google Sheets
 
-Vào Danh sách → Pack → Kết nối Google Sheets và làm theo các bước trên màn hình. Mã cần dán nằm ở `tools/google-sheets.gs`. Nút Cập nhật chỉ điền cột Mã bài ở dòng còn trống của Trang tính3. Bấm vào tên pack để sửa bài, level, mã, thứ tự và tên pack ngay trong app.
+Vào Pack → Kết nối và làm theo các bước trên màn hình. Mã cần dán nằm ở `tools/google-sheets.gs`. Nút Cập nhật chỉ điền cột Mã bài ở dòng còn trống của Trang tính3. Bấm vào tên pack để sửa bài, level, mã, thứ tự và tên pack ngay trong app.
 
 `data/packs.json` là bản chép danh sách pack dùng khi chưa kết nối. Tệp này có tên pack của game nên đã nằm trong `.gitignore`. Nếu tải tệp lên GitHub bằng tay thì đừng chọn nó.
 
@@ -41,6 +41,7 @@ ID lấy nguyên từ cột Mã BMS. Đừng đổi mã của bài đã có, vì
 | `js/songs.js` | Dữ liệu, tìm kiếm, bộ lọc |
 | `js/store.js` | IndexedDB, đánh giá, bộ bài ngẫu nhiên, sao lưu |
 | `js/packs.js` | Danh sách pack, gửi và nhận với Google Sheets |
+| `js/packview.js` | Tab Pack: thư mục, sửa pack, điền CC, xem thử tracklist |
 | `js/player.js` | YouTube IFrame Player API, đoạn nghe thử |
 | `js/listen.js` | Màn Nghe, thao tác vuốt, xử lý video lỗi |
 | `js/lists.js` | Tìm, Danh sách, Tiến độ |

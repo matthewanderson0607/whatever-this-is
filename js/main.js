@@ -6,9 +6,10 @@ import { loadPacks } from './packs.js';
 import * as listen from './listen.js';
 import * as player from './player.js';
 import * as sheets from './sheets.js';
+import * as packview from './packview.js';
 import * as lists from './lists.js';
 
-const VIEWS = ['listen', 'search', 'library', 'stats'];
+const VIEWS = ['listen', 'search', 'library', 'packs', 'stats'];
 const viewOf = () => VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'listen';
 let resume = false;
 export function go(v) { if (viewOf() !== v) location.hash = v; }
@@ -16,8 +17,8 @@ function show() {
   const v = viewOf(), was = document.body.dataset.view, playing = player.isPlaying();
   document.body.dataset.view = v;
   $$('.view').forEach(x => { x.hidden = x.id !== 'view-' + v; });
-  $$('#nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  lists.drawView(v, true); layout();
+  $$('#nav a').forEach(a => a.dataset.view === (v === 'stats' ? 'library' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  lists.drawView(v, true); layout(); if (v === 'packs' && was !== v) packview.enter();
   // Trên điện thoại, trình phát bị che khi sang trang khác: tạm dừng rồi phát tiếp lúc quay lại.
   if (!listen.isWide()) {
     if (was === 'listen' && v !== 'listen') { resume = playing; if (playing) player.pause(); }
@@ -78,12 +79,13 @@ async function boot() {
   await loadStore();
   applyTheme(state.settings.theme, state.settings.color === 'dynamic' ? undefined : state.settings.color);
   listen.connect({ detail: sheets.openDetail, note: sheets.openNote, approve: sheets.openApprove, filter: sheets.openFilter });
-  $('#app').hidden = false; lists.buildLists();
+  $('#app').hidden = false; lists.buildLists(); packview.build();
   const warn = () => snack('Trình duyệt không cho lưu tiến độ. Hãy xuất bản sao lưu trước khi đóng.');
   onChange(what => {
     if (what === 'saveError') return warn();
     const v = document.body.dataset.view;
-    if (what === 'packs') { sheets.drawPacks(); if (v === 'library') lists.drawLibrary(true); if (v === 'listen') listen.schedule(); return; }
+    if (what === 'packs') { packview.draw(); if (v === 'listen') listen.schedule(); return; }
+    packview.drawBadge();
     if (what === 'tags') return lists.drawNow(true);
     if (what === 'song') { sheets.closeApprove(); if (v !== 'listen' || listen.isWide()) lists.drawView(v, true); return; }
     if (what === 'all') { retheme(); lists.drawNow(true); }

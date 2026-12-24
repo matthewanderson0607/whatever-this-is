@@ -13,11 +13,12 @@ export const label = p => parentOf(p) ? `${parentOf(p).code} · Ending` : p.code
 export const packInSheet = id => where.get(id) || '';
 export const packOf = m => m.pack || packInSheet(m.id);
 
-function setPacks(list) {
+function setPacks(list, v = 0) {
   if (!Array.isArray(list)) throw new Error('Dữ liệu pack không đúng dạng');
   state.sheet.packs = list.filter(p => p && typeof p.name === 'string' && Array.isArray(p.ids)).map(p => ({ name: p.name, code: String(p.code ?? ''), type: String(p.type ?? ''),
-    slots: Array.isArray(p.slots) ? p.slots.map(s => ({ row: +s.row, code: String(s.code ?? ''), id: s.id ?? null, title: String(s.title ?? ''), lv: [0, 1, 2, 3].map(i => s.lv?.[i] ?? '') })) : null, total: +p.total || 0, ids: p.ids.filter(Number.isInteger) }));
-  state.sheet.at = Date.now(); index(); saveSheet();
+    slots: Array.isArray(p.slots) ? p.slots.map(s => ({ row: +s.row, code: String(s.code ?? ''), id: s.id ?? null, title: String(s.title ?? ''), lv: [0, 1, 2, 3].map(i => s.lv?.[i] ?? ''), ver: String(s.ver ?? ''), xver: String(s.xver ?? '') }))
+      : Array.from({ length: +p.total || 0 }, (_, i) => ({ row: 0, code: String(p.code ?? ''), id: p.ids[i] ?? null, title: '', lv: ['', '', '', ''], ver: '', xver: '' })), total: +p.total || 0, ids: p.ids.filter(Number.isInteger) }));
+  state.sheet.v = v; state.sheet.at = Date.now(); index(); saveSheet();
 }
 export async function loadPacks() {
   index();
@@ -45,7 +46,7 @@ export function room(except) {
 }
 
 export const validUrl = u => /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(u);
-export const editable = () => connected() && packs().some(p => p.slots);
+export const editable = () => connected() && state.sheet.v >= 3;
 async function call(url, body) {
   let r, d;
   try { r = await fetch(url, body ? { method: 'POST', body: JSON.stringify(body) } : undefined); } catch { throw new Error('Không gọi được Google Sheets. Kiểm tra mạng và quyền truy cập “Anyone” của mã.'); }
@@ -53,8 +54,8 @@ async function call(url, body) {
   if (!d.ok) throw new Error(d.message || 'Google Sheets báo lỗi');
   return d;
 }
-export async function pull() { setPacks((await call(state.sheet.url)).packs); changed('packs'); }
-export async function connect(url) { const d = await call(url); state.sheet.url = url; setPacks(d.packs); changed('packs'); }
+export async function pull() { const d = await call(state.sheet.url); setPacks(d.packs, d.v); changed('packs'); }
+export async function connect(url) { const d = await call(url); state.sheet.url = url; setPacks(d.packs, d.v); changed('packs'); }
 export function disconnect() { state.sheet.url = ''; saveSheet(); changed('packs'); }
 
 let busy = null;
@@ -66,14 +67,14 @@ export function push() {
       const i = by.get(r.id); if (!i) continue;
       if (!r.ok) failed.push(r); else if (i.pack) state.sheet.sent[i.id] = i.pack; else delete state.sheet.sent[i.id];
     }
-    setPacks(d.packs); changed('packs');
+    setPacks(d.packs, d.v); changed('packs');
     return { done: items.length - failed.length, failed };
   })().finally(() => { busy = null; });
 }
 /* Sửa thẳng trên Sheets. Đánh giá trong máy được chỉnh theo để lần cập nhật sau không đảo ngược thao tác này. */
 export async function edit(op) {
   const before = new Map(where), d = await call(state.sheet.url, { edit: op }), sent = state.sheet.sent;
-  setPacks(d.packs);
+  setPacks(d.packs, d.v);
   for (const m of [...state.marks.values()]) {
     if (op.op === 'rename' && m.pack === op.name) { patch(m.id, { pack: op.to }, true); continue; }
     const was = before.get(m.id) || '', now = where.get(m.id) || '';
