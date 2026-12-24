@@ -33,7 +33,7 @@ function folders() {
     return `<details class="folder" data-type="${esc(t)}"${opened.has(t) ? ' open' : ''}><summary>${icon('folder', 'fill')}<span><b>${esc(t || 'Chưa phân loại')}</b><small>${gs.length} pack, ${sum[0]}/${sum[1]} bài</small></span>${icon('expand_more')}</summary>
       ${gs.map(g => { const [a, b] = filled(g); return `<button type="button" class="pack-row" data-pack="${esc(g[0].name)}"><span><small>${esc(packs.codeOf(g[0]))}</small><b>${esc(g[0].name)}</b></span><i>${a}/${b}</i></button>`; }).join('')}
       <div class="folder-foot"><button type="button" class="btn text" data-do="add-pack">${icon('add')}Thêm pack</button><button type="button" class="btn text" data-do="rename-type">Đổi tên thư mục</button></div></details>`;
-  }).join('')}<div class="folder-end"><button type="button" class="btn" data-do="new-type">${icon('add')}Thư mục mới</button><button type="button" class="btn text" data-do="link">${icon('content_copy')}Chép link sang máy khác</button></div></div>`;
+  }).join('')}<div class="folder-end"><button type="button" class="btn" data-do="new-type">${icon('add')}Thư mục mới</button><button type="button" class="btn text" data-do="link">${icon('content_copy')}Chép link sang máy khác</button><button type="button" class="btn text" data-do="clear">${icon('delete')}Xóa hết pack</button></div></div>`;
 }
 
 /* ---------- Tracklist ---------- */
@@ -84,7 +84,7 @@ export function build() {
     else if (d.group) setView({ group: d.group }); else if (d.diff) setView({ diff: +d.diff });
     else if (d.sort) { const o = view(); setView({ sort: d.sort, desc: o.sort === d.sort ? !o.desc : false }); }
     else if (d.pack) openPack(d.pack); else if (d.slot) openSlot(d.in, +d.slot); else if (d.song) rowClick(e);
-    else ({ link: copyLink, 'add-pack': () => openPackForm(null, type), 'rename-type': () => openFolderForm(type), 'new-type': () => openPackForm() })[d.do]?.();
+    else ({ link: copyLink, clear: confirmClear, 'add-pack': () => openPackForm(null, type), 'rename-type': () => openFolderForm(type), 'new-type': () => openPackForm() })[d.do]?.();
   });
 }
 
@@ -109,6 +109,11 @@ export function openPack(name) {
     if (u) { const i = +u.dataset.up, name = u.dataset.p, y = $('#sheet-body').scrollTop; saving(help, { op: 'swap', a: { name, i: i - 1 }, b: { name, i } }, () => { again(); $('#sheet-body').scrollTop = y; }); }
   });
   openSheet(packs.label(g[0]), el, []);
+}
+function confirmClear() {
+  const all = packs.packs(), n = filled(all)[0], g = packs.groups().length;
+  openSheet('Xóa hết pack?', node(`<p>${fmt(g)} pack${n ? ` với ${fmt(n)} bài` : ''} và mọi CC đã điền sẽ bị xóa khỏi máy này. Sao, mood và ghi chú của bài vẫn giữ nguyên.</p>`),
+    [button('Hủy', 'text', closeSheet), button('Xóa hết', 'danger', async () => { run({ op: 'clear' }, 'Đã xóa hết pack'); await closeSheet(); }, 'delete')]);
 }
 function confirmDelete(g) {
   const n = filled(g)[0];

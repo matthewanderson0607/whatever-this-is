@@ -118,6 +118,7 @@ const OPS = {
   },
   renameType(e) { const to = need(e.to, 'Tên thư mục', 40); if (state.packs.some(p => !p.parent && p.type === to)) throw new Error('Đã có thư mục tên này'); for (const p of state.packs) if (!p.parent && p.type === e.type) p.type = to; },
   delPack(e) { pack(e.name); state.packs = state.packs.filter(p => p.name !== e.name && p.parent !== e.name); },
+  clear() { state.packs = []; },
   replace(e) { const l = clean(e.list); if (!l.length) throw new Error('Không có pack nào để nhập'); state.packs = l; }
 };
 /* Trả về hàm hoàn tác. Lỗi giữa chừng thì giữ nguyên như cũ. */
