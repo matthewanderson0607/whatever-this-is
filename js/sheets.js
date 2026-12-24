@@ -1,13 +1,14 @@
 import { $, $$, esc, icon, badge, fmt, clamp, langAttr, copyText, download, today, snack } from './util.js';
 import { songs, events, RANKS, PRESETS, emptyFilter, matcher, bpmText, watchUrl, searchUrl, pageUrl, norm } from './songs.js';
-import { state, STATUS, MOODS, moodText, mark, statusOf, patch, rate, pool, saveSettings, saveUsed, backup, readBackup, restore, resetAll, changed } from './store.js';
+import { state, STATUS, MOODS, moodText, mark, statusOf, patch, rate, pool, saveSettings, saveUsed, backup, readBackup, restore, fillMarks, resetAll, changed } from './store.js';
 import { act, audition, copyId, openYouTube, current, isWide, setSource, retheme, drawLength, refresh } from './listen.js';
 import * as packs from './packs.js';
 import * as player from './player.js';
 import { SWATCHES, tone } from './theme.js';
 import { go } from './main.js';
 import { searchFor, tabSongs } from './lists.js';
-import { exportPacks } from './packview.js';
+import { exportPacks, importPacks } from './packview.js';
+import { safe, csvText, readCSV } from './csv.js';
 
 /* ---------- Khung bảng: vuốt xuống, nút Back và Esc đều đóng được ---------- */
 const sheet = $('#sheet'), bodyEl = $('#sheet-body'), foot = $('#sheet-foot'), scrim = $('#scrim');
@@ -256,7 +257,7 @@ export function openSettings() {
   paint(); color.append(dyn, sw);
   const data = node('<div class="group"><div class="label">Dữ liệu</div><p class="help" style="margin:0 0 12px">Tiến độ và pack chỉ nằm trong trình duyệt này. Hãy sao lưu trước khi đổi máy hoặc xóa dữ liệu trình duyệt.</p><div class="stackbtn"></div></div>');
   $('.stackbtn', data).append(
-    button('Sao lưu ra JSON', '', saveBackup, 'download'), button('Nhập bản sao lưu', '', () => $('#file').click(), 'upload'),
+    button('Sao lưu ra JSON', '', saveBackup, 'download'), button('Nhập từ JSON hoặc CSV', '', () => $('#file').click(), 'upload'),
     button('Xuất bài đã đánh giá ra CSV', '', () => openExport(), 'library_music'), ...(state.packs.length ? [button('Xuất pack ra CSV', '', exportPacks, 'folder')] : []), button(`Bài đã dùng trong game${state.used.size ? ` (${state.used.size})` : ''}`, '', openUsed, 'block'),
     button('Xóa toàn bộ tiến độ', 'danger', confirmReset, 'delete'));
   el.append(theme, color);
@@ -278,9 +279,14 @@ function openUsed() {
     state.used = new Set(parse().filter(i => songs.has(i))); saveUsed(); changed('used'); await closeSheet(); snack(`Đã lưu ${state.used.size} bài`);
   })]);
 }
+export const warnText = w => w.length ? `<p class="help">${fmt(w.length)} ô bị bỏ qua:<br>${w.slice(0, 8).map(esc).join('<br>')}${w.length > 8 ? '<br>…' : ''}</p>` : '';
 $('#file').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
-  let d; try { d = readBackup(await file.text(), file.lastModified); } catch (err) { return snack(err.message); }
+  const text = await file.text(), json = /^\uFEFF?\s*[{[]/.test(text);
+  let d; try { d = (json ? readBackup : readCSV)(text, file.lastModified); } catch (err) { return snack(err.message); }
+  if (d.kind === 'packs') return importPacks(d);
+  if (d.kind === 'songs') return openSheet('Nhập bài đã đánh giá', node(`<div><p>Tệp có ${fmt(d.marks.length)} bài. Bài đã có đánh giá trên máy thì giữ nguyên, chỉ điền phần còn thiếu.</p>${warnText(d.warn)}</div>`),
+    [button('Nhập', 'primary', async () => { fillMarks(d.marks); await closeSheet(); snack(`Đã nhập ${fmt(d.marks.length)} bài`); }, 'upload')]);
   const run = replace => async () => { const n = restore(d, replace); await closeSheet(); snack(`Đã nhập ${fmt(n)} bài`); };
   openSheet('Nhập bản sao lưu', node(`<p>Tệp có ${fmt(d.marks.length)} bài đã đánh giá${d.packs?.length ? ` và ${fmt(d.packs.length)} pack` : ''}${d.old ? ' từ bản Thẩm nhạc cũ. “Cân nhắc” sẽ thành “Để sau”' : ''}. Khi gộp, bài trùng sẽ lấy đánh giá mới hơn.${state.marks.size ? ` Trên máy đang có ${fmt(state.marks.size)} bài.` : ''}</p>`),
     [...(state.marks.size || state.packs.length ? [button('Thay thế hết', 'danger', run(true))] : []), button(state.marks.size || state.packs.length ? 'Gộp' : 'Nhập', 'primary', run(false))]);
@@ -289,9 +295,6 @@ $('#file').onchange = async e => {
 /* ---------- Xuất ---------- */
 const HEAD = ['Mã BMS', 'Rank', 'Tên bài', 'Artist', 'Event', 'BPM min', 'BPM max', 'View', 'Link YouTube', 'Đánh giá', 'Độ khó', 'Cảm giác', 'Ghi chú', 'Pack', 'Hard', 'Hạng BOF', 'Thể loại', 'Ngày đánh giá'];
 const rowsOf = list => list.map(s => { const m = mark(s.id); return [s.id, s.rank, s.title, s.artist, s.event, s.bpmMin, s.bpmMax, s.views, s.yt ? watchUrl(s) : '', STATUS[m.s]?.name, m.diff, moodText(m), m.note, m.pack, m.level, s.bof, s.genre, m.s && m.at ? new Date(m.at).toLocaleDateString('sv-SE') : '']; });
-/* Dấu ' chặn bảng tính hiểu nhầm tên bài như "-45" hay "=…" thành số hoặc công thức. */
-const safe = v => typeof v === 'number' ? String(v) : String(v ?? '').replace(/^(\s*[=+@-])/, "'$1");
-export const csvText = (head, rows) => '﻿' + [head, ...rows].map(r => r.map(v => `"${safe(v).replaceAll('"', '""')}"`).join(',')).join('\r\n');
 export const toCSV = list => csvText(HEAD, rowsOf(list));
 export const toTSV = list => [HEAD, ...rowsOf(list)].map(r => r.map(v => safe(v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
 export function openExport(fixed) {

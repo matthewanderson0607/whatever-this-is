@@ -1,7 +1,7 @@
 /* Giữ ứng dụng mở được khi mạng yếu. Không đụng tới bất kỳ yêu cầu nào của YouTube. */
-const CACHE = 'tham-nhac-v10';
+const CACHE = 'tham-nhac-v11';
 const FILES = ['./', 'index.html', 'css/app.css', 'data/songs.json', 'manifest.webmanifest', 'icons/icon.svg',
-  ...['main', 'util', 'theme', 'songs', 'store', 'packs', 'packview', 'player', 'listen', 'lists', 'sheets'].map(f => `js/${f}.js`)];
+  ...['main', 'util', 'theme', 'songs', 'store', 'packs', 'packview', 'csv', 'player', 'listen', 'lists', 'sheets'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('tham-nhac-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 const keep = (req, res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; };

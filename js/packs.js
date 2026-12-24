@@ -119,6 +119,17 @@ const OPS = {
   renameType(e) { const to = need(e.to, 'Tên thư mục', 40); if (state.packs.some(p => !p.parent && p.type === to)) throw new Error('Đã có thư mục tên này'); for (const p of state.packs) if (!p.parent && p.type === e.type) p.type = to; },
   delPack(e) { pack(e.name); state.packs = state.packs.filter(p => p.name !== e.name && p.parent !== e.name); },
   clear() { state.packs = []; },
+  /* Pack trùng tên lấy theo tệp (kèm Ending), pack khác giữ nguyên. Bài trong tệp được rút khỏi pack khác. */
+  merge(e) {
+    const l = clean(e.list), left = new Map(l.filter(p => !p.parent).map(p => [p.name, [p, ...l.filter(q => q.parent === p.name)]])), moved = new Set(l.flatMap(ids)), out = [];
+    if (!l.length) throw new Error('Không có pack nào để nhập');
+    for (const g of groups()) {
+      const now = left.get(g[0].name); if (now) { out.push(...now); left.delete(g[0].name); continue; }
+      for (const s of g.flatMap(p => p.slots)) if (moved.has(s.id)) Object.assign(s, empty());
+      out.push(...g);
+    }
+    state.packs = clean([...out, ...[...left.values()].flat()]);
+  },
   replace(e) { const l = clean(e.list); if (!l.length) throw new Error('Không có pack nào để nhập'); state.packs = l; }
 };
 /* Trả về hàm hoàn tác. Lỗi giữa chừng thì giữ nguyên như cũ. */

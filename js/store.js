@@ -187,6 +187,16 @@ function mergeMarks(list) {
   }
   saveMarks(ids); return ids.length;
 }
+/* Dùng khi nhập CSV: chỉ điền phần còn thiếu, đánh giá đang có trên máy được giữ. Trả về hàm hoàn tác. */
+export function fillMarks(list) {
+  const old = new Map();
+  for (const raw of list) {
+    const m = clean(raw); if (!m) continue; const cur = state.marks.get(m.id); old.set(m.id, cur);
+    state.marks.set(m.id, { ...m, ...cur });
+  }
+  saveMarks([...old.keys()]); if (list.some(m => m.pack)) hooks.restore?.(); changed('all');
+  return () => { for (const [id, m] of old) m ? state.marks.set(id, m) : state.marks.delete(id); saveMarks([...old.keys()]); changed('all'); };
+}
 export function readBackup(text, fileTime) {
   let d; try { d = JSON.parse(text); } catch { throw new Error('Tệp không phải JSON hợp lệ.'); }
   if (d?.version === 'bof-fr01-v1' && d.marks) return { old: true, marks: convertOld(d.marks, fileTime) };

@@ -20,7 +20,7 @@ Mở <http://localhost:8090>. Không mở trực tiếp `index.html`: YouTube t�
 
 ## Xếp pack
 
-Tab Pack lưu mọi thứ trong trình duyệt: thư mục, pack, bài, CC và số update. Xuất CSV ghi mỗi chỗ một dòng, mở được bằng phần mềm bảng tính. Bản sao lưu JSON có kèm pack, dùng để khôi phục vào app. Muốn chuyển pack sang máy khác thì bấm Chép link sang máy khác rồi mở link đó, dữ liệu nằm sau dấu `#` nên không gửi lên máy chủ.
+Tab Pack lưu mọi thứ trong trình duyệt: thư mục, pack, bài, CC và số update. Xuất CSV ghi mỗi chỗ một dòng, sửa được bằng phần mềm bảng tính rồi Nhập CSV lại vào app. Bản sao lưu JSON có kèm pack và cài đặt. Muốn chuyển pack sang máy khác thì bấm Chép link sang máy khác rồi mở link đó, dữ liệu nằm sau dấu `#` nên không gửi lên máy chủ.
 
 ## Cập nhật danh sách bài
 
@@ -43,6 +43,7 @@ ID lấy nguyên từ cột Mã BMS. Đừng đổi mã của bài đã có, vì
 | `js/player.js` | YouTube IFrame Player API, đoạn nghe thử |
 | `js/listen.js` | Màn Nghe, thao tác vuốt, xử lý video lỗi |
 | `js/lists.js` | Tìm, Danh sách, Tiến độ |
+| `js/csv.js` | Đọc và ghi tệp CSV |
 | `js/sheets.js` | Chi tiết bài, bộ lọc, cài đặt, xuất dữ liệu |
 | `js/theme.js` | Màu động, sáng, tối, AMOLED |
 | `sw.js` | Mở lại ứng dụng khi mất mạng |
