@@ -39,13 +39,13 @@ function folders() {
 
 /* ---------- Tracklist ---------- */
 const GROUPS = [['pack', 'Theo pack'], ['type', 'Pack lớn'], ['all', 'All Song']], ORDER = [['title', 'Tên bài'], ['ver', 'Update'], ['cc', 'Độ khó']];
-const view = () => { const t = state.settings.track || {}, ok = (l, x) => l.some(([k]) => k === x) ? x : l[0][0]; return { group: ok(GROUPS, t.group), diff: t.diff === 3 ? 3 : 2, sort: ok(ORDER, t.sort ?? 'ver'), desc: !!t.desc }; };
+const view = () => { const t = state.settings.track || {}, ok = (l, x) => l.some(([k]) => k === x) ? x : l[0][0]; return { group: ok(GROUPS, t.group), diff: t.diff === 3 ? 3 : 2, sort: ok(ORDER, t.sort ?? 'ver'), desc: !!t.desc, heads: t.heads === true }; };
 const setView = x => { state.settings.track = { ...view(), ...x }; saveSettings(); draw(); $('#view-packs .scroll').scrollTop = 0; };
 function trackBar() {
   const o = view();
   return `<div class="seg tabs small" role="group" aria-label="Kiểu tracklist">${GROUPS.map(([k, t]) => `<button type="button" data-group="${k}" aria-pressed="${o.group === k}">${t}</button>`).join('')}</div>
     <div class="diffs" role="group" aria-label="Độ khó">${[2, 3].map(k => `<button type="button" data-diff="${k}" aria-pressed="${o.diff === k}">${LV[k]}</button>`).join('')}</div>
-    <div class="strip sorts" role="group" aria-label="Sắp xếp">${ORDER.map(([k, t]) => `<button type="button" class="chip" data-sort="${k}" aria-pressed="${o.sort === k}">${t}${o.sort === k ? icon('expand_more', o.desc ? '' : 'flip') : ''}</button>`).join('')}</div>`;
+    <div class="strip sorts" role="group" aria-label="Sắp xếp">${ORDER.map(([k, t]) => `<button type="button" class="chip" data-sort="${k}" aria-pressed="${o.sort === k}">${t}${o.sort === k ? icon('expand_more', o.desc ? '' : 'flip') : ''}</button>`).join('')}<button type="button" class="chip heads" data-heads${o.group === 'all' && o.sort === 'title' ? ' hidden' : ''} aria-pressed="${o.heads}" aria-label="Hiện tiêu đề nhóm">Nhóm</button></div>`;
 }
 function tracks() {
   const o = view(), all = packs.groups().flatMap(g => g.flatMap(p => p.slots.map((s, i) => ({ s, p, i, g: g[0], end: p !== g[0] }))))
@@ -57,10 +57,10 @@ function tracks() {
   const parts = new Map(); if (o.group !== 'all') for (const g of packs.groups()) parts.set(head({ g: g[0] }), []);
   for (const x of all) { const h = head(x); parts.has(h) ? parts.get(h).push(x) : parts.set(h, [x]); }
   const now = current()?.id;
-  return `<div class="tracks">${[...parts].filter(([, l]) => l.length).map(([h, l]) => `<section>${h ? `<h2><span>${esc(h)}</span><small>${fmt(l.length)} bài</small></h2>` : ''}${l.map(x => row(x, o, now)).join('')}</section>`).join('')}</div>`;
+  return `<div class="tracks">${[...parts].filter(([, l]) => l.length).map(([h, l]) => `<section>${h && o.heads ? `<h2><span>${esc(h)}</span><small>${fmt(l.length)} bài</small></h2>` : ''}${l.map(x => row(x, o, now)).join('')}</section>`).join('')}</div>`;
 }
 function row({ s, p, i, g, end, title, cc, ver }, o, now) {
-  const song = songs.get(s.id), sub = [song?.artist || s.artist, o.group !== 'pack' && packs.codeOf(g).split('–')[0], end && 'Ending', o.sort === 'ver' && o.group !== 'all' && ver && `Update ${ver}`].filter(Boolean).join(' · ');
+  const song = songs.get(s.id), sub = [song?.artist || s.artist, !(o.group === 'pack' && o.heads) && packs.codeOf(g).split('–')[0], end && 'Ending', o.sort === 'ver' && !(o.group === 'all' && o.heads) && ver && `Update ${ver}`].filter(Boolean).join(' · ');
   return `<div class="row static${s.id === now ? ' now' : ''}"><button class="row-main" type="button" ${song ? `data-song="${s.id}"` : `data-slot="${i}" data-in="${esc(p.name)}"`}>
     <span class="row-text"><span class="row-title" style="display:block"${langAttr(title)}>${esc(title)}</span><span class="row-sub" style="display:block">${esc(sub)}</span></span>
     <span class="level" aria-label="${LV[o.diff]} ${level(cc)}, ${cc === '' ? 'chưa có CC' : `CC ${ccText(cc)}`}"><b>${level(cc).replace('+', '<sup>+</sup>')}</b>${cc === '' ? '' : `<small>${ccText(cc.toFixed(1))}</small>`}</span></button></div>`;
@@ -102,7 +102,7 @@ export function build() {
   v.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset, type = b.closest('.folder')?.dataset.type;
     if (d.mode) { mode = d.mode; draw(); $('.scroll', v).scrollTop = 0; }
-    else if (d.group) setView({ group: d.group }); else if (d.diff) setView({ diff: +d.diff });
+    else if (d.group) setView({ group: d.group }); else if ('heads' in d) setView({ heads: !view().heads }); else if (d.diff) setView({ diff: +d.diff });
     else if (d.sort) { const o = view(); setView({ sort: d.sort, desc: o.sort === d.sort ? !o.desc : false }); }
     else if (d.pack) openPack(d.pack); else if (d.slot) openSlot(d.in, +d.slot); else if (d.song) rowClick(e);
     else ({ link: copyLink, csv: exportPacks, import: () => $('#file').click(), clear: confirmClear, 'add-pack': () => openPackForm(null, type), 'rename-type': () => openFolderForm(type), 'new-type': () => openPackForm() })[d.do]?.();
