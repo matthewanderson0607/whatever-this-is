@@ -18,11 +18,9 @@ Mở <http://localhost:8090>. Không mở trực tiếp `index.html`: YouTube t�
 
 `data/songs.json` sẽ công khai cùng trang. Đánh giá và ghi chú không nằm trong đó, chúng chỉ lưu trong trình duyệt của bạn. Mỗi địa chỉ (localhost, github.io) có kho lưu riêng, muốn chuyển thì sao lưu ra JSON rồi nhập lại.
 
-## Xếp pack và cập nhật Google Sheets
+## Xếp pack
 
-Vào Pack → Kết nối và làm theo các bước trên màn hình. Mã cần dán nằm ở `tools/google-sheets.gs`. Nút Cập nhật chỉ điền cột Mã bài ở dòng còn trống của Trang tính3. Bấm vào tên pack để sửa bài, level, mã, thứ tự và tên pack ngay trong app.
-
-`data/packs.json` là bản chép danh sách pack dùng khi chưa kết nối. Tệp này có tên pack của game nên đã nằm trong `.gitignore`. Nếu tải tệp lên GitHub bằng tay thì đừng chọn nó.
+Tab Pack lưu mọi thứ trong trình duyệt: thư mục, pack, bài, CC và số update. Bản sao lưu JSON có kèm pack. Muốn chuyển pack sang máy khác thì bấm Chép link sang máy khác rồi mở link đó, dữ liệu nằm sau dấu `#` nên không gửi lên máy chủ.
 
 ## Cập nhật danh sách bài
 
@@ -40,7 +38,7 @@ ID lấy nguyên từ cột Mã BMS. Đừng đổi mã của bài đã có, vì
 | --- | --- |
 | `js/songs.js` | Dữ liệu, tìm kiếm, bộ lọc |
 | `js/store.js` | IndexedDB, đánh giá, bộ bài ngẫu nhiên, sao lưu |
-| `js/packs.js` | Danh sách pack, gửi và nhận với Google Sheets |
+| `js/packs.js` | Dữ liệu pack, các thao tác sửa, link chuyển máy |
 | `js/packview.js` | Tab Pack: thư mục, sửa pack, điền CC, xem thử tracklist |
 | `js/player.js` | YouTube IFrame Player API, đoạn nghe thử |
 | `js/listen.js` | Màn Nghe, thao tác vuốt, xử lý video lỗi |

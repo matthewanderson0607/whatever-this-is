@@ -54,30 +54,11 @@ export const button = (label, cls, fn, ic) => { const b = node(`<button type="bu
 
 /* ---------- Pack ---------- */
 function packOptions(id) {
-  const now = packs.packOf(mark(id)), left = packs.room(id), known = packs.packs().some(p => p.name === now);
+  const now = packs.packOf(mark(id)), known = packs.find(now);
   return `<option value="">Chưa xếp pack</option>${now && !known ? `<option selected>${esc(now)}</option>` : ''}${packs.groups().flat().map(p => {
-    const n = left.get(p.name), on = p.name === now;
-    return `<option value="${esc(p.name)}"${on ? ' selected' : n < 1 ? ' disabled' : ''}>${esc(packs.label(p))}${on ? '' : n < 1 ? ' (đầy)' : ` (còn ${n})`}</option>`;
+    const n = packs.free(p), on = p.name === now;
+    return `<option value="${esc(p.name)}"${on ? ' selected' : ''}>${esc(packs.label(p))}${on ? '' : n ? ` (còn ${n})` : ' (đầy, thêm chỗ)'}</option>`;
   }).join('')}`;
-}
-export function openConnect() {
-  let code = ''; const got = fetch('tools/google-sheets.gs').then(r => r.ok ? r.text() : '').then(t => { code = t; }, () => {});
-  const el = node(`<div><ol class="steps"><li><label class="field"><span>Dán link bảng tính</span><input data-link type="url" autocomplete="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…"></label><div data-copy></div></li>
-    <li>Trên máy tính, mở <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a>, xóa hết mã có sẵn, dán mã vừa chép rồi bấm Lưu.</li>
-    <li>Chọn Deploy → New deployment, loại Web app. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Bấm Deploy và cấp quyền.</li><li>Chép Web app URL, dán vào ô dưới.</li></ol>
-    <label class="field"><span>Web app URL</span><input data-url type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
-    <p class="help" role="status">Ai có địa chỉ này đều xem và sửa được pack, nên đừng chia sẻ. Địa chỉ chỉ lưu trong trình duyệt này.</p></div>`), input = $('[data-url]', el), help = $('.help', el);
-  $('[data-copy]', el).append(button('Sao chép mã', '', async () => { if (!code) await got;
-    const link = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.exec($('[data-link]', el).value.trim())?.[0];
-    if (!link) return snack('Dán link bảng tính vào ô trên trước đã');
-    snack(code && await copyText(code.replace("const LINK = ''", `const LINK = '${link}/edit'`)) ? 'Đã sao chép mã' : 'Không sao chép được. Mã nằm trong tools/google-sheets.gs'); }, 'content_copy'));
-  input.value = state.sheet.url;
-  const save = button('Kết nối', 'primary', async () => {
-    const u = input.value.trim(); if (!packs.validUrl(u)) { help.textContent = 'Địa chỉ phải bắt đầu bằng https://script.google.com/ và kết thúc bằng /exec.'; return; }
-    save.disabled = true; help.textContent = 'Đang kiểm tra';
-    try { await packs.connect(u); snack('Đã kết nối Google Sheets'); await closeSheet(); go('packs'); } catch (e) { help.textContent = e.message; save.disabled = false; }
-  });
-  openSheet('Kết nối Google Sheets', el, [...(packs.connected() ? [button('Ngắt', 'text', async () => { packs.disconnect(); await closeSheet(); snack('Đã ngắt kết nối'); })] : []), save]);
 }
 
 /* ---------- Chi tiết bài hát ---------- */
@@ -272,10 +253,10 @@ export function openSettings() {
   $('input', dyn).onchange = e => setColor(e.target.checked ? 'dynamic' : { h: SWATCHES[0].h, c: SWATCHES[0].c });
   sw.onclick = e => { const b = e.target.closest('[data-i]'); if (b) { const { h, c } = SWATCHES[b.dataset.i]; setColor({ h, c }); } };
   paint(); color.append(dyn, sw);
-  const data = node('<div class="group"><div class="label">Dữ liệu</div><p class="help" style="margin:0 0 12px">Tiến độ chỉ nằm trong trình duyệt này. Hãy sao lưu trước khi đổi máy hoặc xóa dữ liệu trình duyệt.</p><div class="stackbtn"></div></div>');
+  const data = node('<div class="group"><div class="label">Dữ liệu</div><p class="help" style="margin:0 0 12px">Tiến độ và pack chỉ nằm trong trình duyệt này. Hãy sao lưu trước khi đổi máy hoặc xóa dữ liệu trình duyệt.</p><div class="stackbtn"></div></div>');
   $('.stackbtn', data).append(
     button('Sao lưu ra JSON', '', saveBackup, 'download'), button('Nhập bản sao lưu', '', () => $('#file').click(), 'upload'),
-    button('Kết nối Google Sheets', '', openConnect, 'sync'), button('Xuất danh sách CSV, TSV', '', () => openExport(), 'library_music'), button(`Bài đã dùng trong game${state.used.size ? ` (${state.used.size})` : ''}`, '', openUsed, 'block'),
+    button('Xuất danh sách CSV, TSV', '', () => openExport(), 'library_music'), button(`Bài đã dùng trong game${state.used.size ? ` (${state.used.size})` : ''}`, '', openUsed, 'block'),
     button('Xóa toàn bộ tiến độ', 'danger', confirmReset, 'delete'));
   el.append(theme, color);
   if (navigator.vibrate && matchMedia('(pointer:coarse)').matches) el.append(node('<div class="group"></div>')), el.lastChild.append(toggle('haptics', 'Rung khi vuốt'));
@@ -284,7 +265,7 @@ export function openSettings() {
 function saveBackup() { flushNotes(); download(backup(), `tham-nhac-bms-${today()}.json`, 'application/json'); snack('Đã tạo bản sao lưu'); }
 function confirmReset() {
   const n = state.marks.size;
-  openSheet('Xóa toàn bộ tiến độ?', node(`<p>${fmt(n)} bài có đánh giá hoặc ghi chú sẽ mất và không thể hoàn tác. Cài đặt và danh sách bài đã dùng được giữ lại.</p>`),
+  openSheet('Xóa toàn bộ tiến độ?', node(`<p>${fmt(n)} bài có đánh giá hoặc ghi chú sẽ mất và không thể hoàn tác. Pack, cài đặt và danh sách bài đã dùng được giữ lại.</p>`),
     [button('Sao lưu trước', '', saveBackup), button('Xóa', 'danger', async () => { resetAll(); await closeSheet(); snack('Đã xóa tiến độ'); })]);
 }
 function openUsed() {
@@ -300,8 +281,8 @@ $('#file').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   let d; try { d = readBackup(await file.text(), file.lastModified); } catch (err) { return snack(err.message); }
   const run = replace => async () => { const n = restore(d, replace); await closeSheet(); snack(`Đã nhập ${fmt(n)} bài`); };
-  openSheet('Nhập bản sao lưu', node(`<p>Tệp có ${fmt(d.marks.length)} bài${d.old ? ' từ bản Thẩm nhạc cũ. “Cân nhắc” sẽ thành “Để sau”' : ''}. Khi gộp, bài trùng sẽ lấy đánh giá mới hơn.${state.marks.size ? ` Trên máy đang có ${fmt(state.marks.size)} bài.` : ''}</p>`),
-    [...(state.marks.size ? [button('Thay thế hết', 'danger', run(true))] : []), button(state.marks.size ? 'Gộp' : 'Nhập', 'primary', run(false))]);
+  openSheet('Nhập bản sao lưu', node(`<p>Tệp có ${fmt(d.marks.length)} bài đã đánh giá${d.packs?.length ? ` và ${fmt(d.packs.length)} pack` : ''}${d.old ? ' từ bản Thẩm nhạc cũ. “Cân nhắc” sẽ thành “Để sau”' : ''}. Khi gộp, bài trùng sẽ lấy đánh giá mới hơn.${state.marks.size ? ` Trên máy đang có ${fmt(state.marks.size)} bài.` : ''}</p>`),
+    [...(state.marks.size || state.packs.length ? [button('Thay thế hết', 'danger', run(true))] : []), button(state.marks.size || state.packs.length ? 'Gộp' : 'Nhập', 'primary', run(false))]);
 };
 
 /* ---------- Xuất ---------- */

@@ -18,13 +18,14 @@ export const state = {
   marks: new Map(),      // id → {id, s, at, diff, moods, note, pack, level}
   broken: new Map(),     // id → {code, at}
   used: new Set(),       // mã bài đã có trong game
-  sheet: { url: '', packs: [], sent: {}, at: 0 },   // Google Sheets, không nằm trong bản sao lưu
-  inSheet: new Set(),    // mã bài đã nằm trong một pack trên Sheets
+  packs: [],             // xem packs.js
+  where: new Map(),      // mã bài → tên pack đang chứa
   settings: { ...DEFAULTS },
   deck: { source: 'new', filter: emptyFilter(), current: null, upcoming: [] },
   history: []            // thao tác để hoàn tác
 };
 
+export const hooks = { pack: null, restore: null };   // packs.js gắn vào, tránh vòng import
 const listeners = new Set();
 export const onChange = fn => listeners.add(fn);
 export const changed = what => listeners.forEach(fn => fn(what));
@@ -47,10 +48,11 @@ export async function loadStore() {
     db = await open();
     db.onversionchange = () => db.close();
     const tx = db.transaction(['marks', 'kv']), kv = tx.objectStore('kv');
-    const [marks, settings, deck, broken, used, history, migrated, sheet] = await Promise.all([
-      wrap(tx.objectStore('marks').getAll()), ...['settings', 'deck', 'broken', 'used', 'history', 'migrated', 'sheet'].map(k => wrap(kv.get(k)))]);
+    const [marks, settings, deck, broken, used, history, migrated, packs, sheet] = await Promise.all([
+      wrap(tx.objectStore('marks').getAll()), ...['settings', 'deck', 'broken', 'used', 'history', 'migrated', 'packs', 'sheet'].map(k => wrap(kv.get(k)))]);
     for (const m of marks) if (songs.has(m.id)) state.marks.set(m.id, m);
-    Object.assign(state.settings, settings); Object.assign(state.sheet, sheet);
+    Object.assign(state.settings, settings); state.packs = packs || (sheet?.packs || []).filter(p => p.slots?.length);
+    if (sheet) { put('packs', state.packs); drop('sheet'); }      // bản trước nối Google Sheets, giờ bỏ
     if (deck) Object.assign(state.deck, deck, { filter: { ...emptyFilter(), ...deck.filter } });
     state.broken = new Map(broken || []); state.used = new Set(used || []); state.history = history || [];
     if (!migrated) {               // bản cũ mở cùng địa chỉ thì tự chuyển dữ liệu
@@ -68,7 +70,8 @@ export const saveSettings = () => put('settings', { ...state.settings });
 export const saveDeck = () => put('deck', structuredClone(state.deck));
 export const saveBroken = () => put('broken', [...state.broken]);
 export const saveUsed = () => put('used', [...state.used]);
-export const saveSheet = () => put('sheet', structuredClone(state.sheet));
+function drop(key) { try { db.transaction('kv', 'readwrite').objectStore('kv').delete(key); } catch (e) { fail(e); } }
+export const savePacks = () => put('packs', structuredClone(state.packs));
 export const saveHistory = () => put('history', state.history);
 
 let persistAsked = false;
@@ -91,12 +94,13 @@ export function patch(id, values, silent) {
   if (!m.s) delete m.at;
   if (m.s || m.note || m.pack || m.level || m.diff || m.moods) state.marks.set(id, m); else state.marks.delete(id);
   saveMarks([id]);
+  if ('pack' in values) hooks.pack?.(id, values.pack || '');
   if (!silent) changed('marks');
 }
 /* deck: true nếu đánh giá trong lúc nghe, để hoàn tác sẽ quay lại bài đó. */
 export function rate(id, s, deck = false, tags) {
   const prev = mark(id);
-  state.history.push({ id, s: prev.s || '', at: prev.at || 0, deck, ...(tags && { tags: { diff: prev.diff ?? null, moods: prev.moods ?? null, pack: prev.pack ?? null } }) });
+  state.history.push({ id, s: prev.s || '', at: prev.at || 0, deck, ...(tags && { tags: { diff: prev.diff ?? null, moods: prev.moods ?? null, pack: state.where.get(id) || prev.pack || null } }) });
   if (state.history.length > 100) state.history.shift();
   saveHistory();
   patch(id, { s, at: s ? Date.now() : null, ...tags });
@@ -113,7 +117,7 @@ export function undo() {
 export function pool(source = state.deck.source, test) {
   const out = [];
   for (const s of songs.values()) {
-    if (!s.yt || state.broken.has(s.id) || state.used.has(s.id) || state.inSheet.has(s.id)) continue;
+    if (!s.yt || state.broken.has(s.id) || state.used.has(s.id) || state.where.has(s.id)) continue;
     const st = statusOf(s.id);
     if (source === 'later' ? st !== 'later' : st) continue;
     if (test && !test(s)) continue;
@@ -149,7 +153,7 @@ export function jumpTo(id) {
 /* ---------- Sao lưu ---------- */
 export const backup = () => JSON.stringify({
   app: 'tham-nhac-bms', version: 1, exportedAt: new Date().toISOString(),
-  marks: [...state.marks.values()], used: [...state.used], broken: [...state.broken], settings: state.settings
+  marks: [...state.marks.values()], packs: state.packs, used: [...state.used], broken: [...state.broken], settings: state.settings
 }, null, 1);
 
 function convertOld(marks, at) {
@@ -199,10 +203,10 @@ export function restore(data, replace) {
   for (const e of Array.isArray(data.broken) ? data.broken : []) if (Array.isArray(e) && songs.has(e[0]) && Number.isInteger(e[1]?.code)) state.broken.set(e[0], { code: e[1].code, at: +e[1].at || 0 });
   if (data.settings && typeof data.settings === 'object')
     for (const k of Object.keys(DEFAULTS)) if (typeof data.settings[k] === typeof DEFAULTS[k]) state.settings[k] = data.settings[k];
-  state.history = [];
+  state.history = []; hooks.restore?.(data.packs, replace);
   saveUsed(); saveBroken(); saveSettings(); saveHistory(); changed('all'); return n;
 }
-function wipeMarks() { const ids = [...state.marks.keys()]; state.marks.clear(); saveMarks(ids); state.sheet.sent = {}; saveSheet(); }   // quên bài đã gửi, để lần cập nhật sau không gỡ chúng khỏi Sheets
+function wipeMarks() { const ids = [...state.marks.keys()]; state.marks.clear(); saveMarks(ids); }
 export function resetAll() {
   wipeMarks(); state.history = []; state.broken.clear(); state.deck.upcoming = [];
   saveHistory(); saveBroken(); saveDeck(); changed('all');

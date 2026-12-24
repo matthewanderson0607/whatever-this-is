@@ -88,7 +88,7 @@ export function drawSearch(keep) {
   $('#s-count').textContent = `${fmt(search.list.length)} bài`;
   $('#s-filter').setAttribute('aria-pressed', n > 0); $('#s-filter span:last-child').textContent = n ? `Bộ lọc (${n})` : 'Bộ lọc';
   $('[data-quick=video]').setAttribute('aria-pressed', f.video); $('[data-quick=none]').setAttribute('aria-pressed', f.status === 'none');
-  $('#s-play').disabled = !search.list.some(s => s.yt && !statusOf(s.id) && !state.broken.has(s.id) && !state.used.has(s.id) && !state.inSheet.has(s.id));
+  $('#s-play').disabled = !search.list.some(s => s.yt && !statusOf(s.id) && !state.broken.has(s.id) && !state.used.has(s.id) && !state.where.has(s.id));
   $('#s-export').disabled = !search.list.length;
   searchList.set(search.list, `<div class="none"><h2>Không có bài phù hợp</h2><p>Thử bớt từ khóa hoặc xóa bộ lọc.</p><button class="btn" type="button" id="s-reset">Xóa tìm kiếm và bộ lọc</button></div>`, keep === true);
   const r = $('#s-reset'); if (r) r.onclick = () => { search.filter = emptyFilter(); $('#q').value = ''; $('#q-clear').hidden = true; drawSearch(); };

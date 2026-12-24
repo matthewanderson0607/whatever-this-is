@@ -2,7 +2,7 @@ import { $, $$, shapePath, SHAPES, snack } from './util.js';
 import { loadSongs, matcher } from './songs.js';
 import { state, loadStore, setDeckFilter, onChange, saveError } from './store.js';
 import { applyTheme } from './theme.js';
-import { loadPacks } from './packs.js';
+import * as packs from './packs.js';
 import * as listen from './listen.js';
 import * as player from './player.js';
 import * as sheets from './sheets.js';
@@ -18,7 +18,7 @@ function show() {
   document.body.dataset.view = v;
   $$('.view').forEach(x => { x.hidden = x.id !== 'view-' + v; });
   $$('#nav a').forEach(a => a.dataset.view === (v === 'stats' ? 'library' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  lists.drawView(v, true); layout(); if (v === 'packs' && was !== v) packview.enter();
+  lists.drawView(v, true); layout();
   // Trên điện thoại, trình phát bị che khi sang trang khác: tạm dừng rồi phát tiếp lúc quay lại.
   if (!listen.isWide()) {
     if (was === 'listen' && v !== 'listen') { resume = playing; if (playing) player.pause(); }
@@ -76,7 +76,7 @@ async function boot() {
   }
   setDeckFilter(matcher);
   // matcher(bộ lọc) trả về hàm kiểm tra; store chỉ cần đúng chữ ký này.
-  await loadStore();
+  await loadStore(); packs.init();
   applyTheme(state.settings.theme, state.settings.color === 'dynamic' ? undefined : state.settings.color);
   listen.connect({ detail: sheets.openDetail, note: sheets.openNote, approve: sheets.openApprove, filter: sheets.openFilter });
   $('#app').hidden = false; lists.buildLists(); packview.build();
@@ -85,17 +85,17 @@ async function boot() {
     if (what === 'saveError') return warn();
     const v = document.body.dataset.view;
     if (what === 'packs') { packview.draw(); if (v === 'listen') listen.schedule(); return; }
-    packview.drawBadge();
     if (what === 'tags') return lists.drawNow(true);
     if (what === 'song') { sheets.closeApprove(); if (v !== 'listen' || listen.isWide()) lists.drawView(v, true); return; }
     if (what === 'all') { retheme(); lists.drawNow(true); }
     listen.refresh(); lists.drawView(v, true);
   });
   const retheme = () => { listen.retheme(); listen.drawLength(); };
-  addEventListener('hashchange', show); show();
+  addEventListener('hashchange', () => { show(); packview.openLink(); }); show();
   addEventListener('resize', () => { layout(); lists.drawView(document.body.dataset.view, true); listen.refresh(); });
   addEventListener('pagehide', sheets.flushNotes); document.addEventListener('visibilitychange', () => document.hidden ? sheets.flushNotes() : listen.schedule());
-  loadPacks(); listen.boot(); layout(); if (saveError) warn();
+  listen.boot(); layout(); if (saveError) warn();
+  packview.openLink();
   const b = $('#boot'); b.style.opacity = 0; setTimeout(() => b.remove(), 260);
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker:', e));
 }
