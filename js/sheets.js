@@ -93,7 +93,7 @@ export function openPacks() {
 }
 export function openConnect() {
   let code = ''; const got = fetch('tools/google-sheets.gs').then(r => r.ok ? r.text() : '').then(t => { code = t; }, () => {});
-  const el = node(`<div><ol class="steps"><li>Mở bảng tính của bạn trên máy tính, chọn Tiện ích mở rộng → Apps Script.</li><li>Xóa hết mã có sẵn, dán mã này vào rồi bấm Lưu.<div data-copy></div></li>
+  const el = node(`<div><ol class="steps"><li>Trên máy tính, mở <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> để tạo dự án mới.</li><li>Xóa hết mã có sẵn, dán mã này vào.<div data-copy></div></li><li>Dán link bảng tính vào giữa hai dấu nháy ở dòng <b>const LINK = ''</b> rồi bấm Lưu.</li>
     <li>Chọn Deploy → New deployment, loại Web app. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Bấm Deploy và cấp quyền.</li><li>Chép Web app URL, dán vào đây.</li></ol>
     <label class="field"><span>Web app URL</span><input type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
     <p class="help" role="status">Ai có địa chỉ này đều xem được danh sách pack và xếp được bài, nên đừng chia sẻ. Địa chỉ chỉ lưu trong trình duyệt này.</p></div>`), input = $('input', el), help = $('.help', el);

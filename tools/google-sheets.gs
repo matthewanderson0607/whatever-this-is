@@ -1,6 +1,8 @@
 /* Cầu nối giữa Thẩm nhạc BMS và Google Sheets.
    Chỉ ghi vào cột "Mã bài" của trang bên dưới, và chỉ vào dòng còn trống của pack.
    Không ghi đè bài đã có, không thêm hay xóa dòng. */
+/* Dán link bảng tính vào giữa hai dấu nháy. Để trống nếu mở Apps Script từ chính bảng tính. */
+const LINK = '';
 const TRANG = 'Trang tính3';
 const DONG_TIEU_DE = 2;
 
@@ -24,7 +26,7 @@ function tra_(packs, results) {
 }
 
 function doc_() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TRANG);
+  const sheet = (LINK ? SpreadsheetApp.openByUrl(LINK) : SpreadsheetApp.getActiveSpreadsheet()).getSheetByName(TRANG);
   if (!sheet) throw new Error('Không thấy trang ' + TRANG);
   const all = sheet.getDataRange().getValues(), head = all[DONG_TIEU_DE - 1].map(String);
   const cot = ten => { const i = head.indexOf(ten); if (i < 0) throw new Error('Không thấy cột ' + ten); return i; };
