@@ -1,5 +1,5 @@
 import { songs } from './songs.js';
-import { state, saveSheet, changed } from './store.js';
+import { state, patch, saveSheet, changed } from './store.js';
 
 /* Danh sách pack lấy từ Google Sheets. state.sheet = { url, packs: [{name, code, total, ids}], sent: {id: pack}, at } */
 export const connected = () => !!state.sheet.url;
@@ -15,7 +15,8 @@ export const packOf = m => m.pack || packInSheet(m.id);
 
 function setPacks(list) {
   if (!Array.isArray(list)) throw new Error('Dữ liệu pack không đúng dạng');
-  state.sheet.packs = list.filter(p => p && typeof p.name === 'string' && Array.isArray(p.ids)).map(p => ({ name: p.name, code: String(p.code ?? ''), total: +p.total || 0, ids: p.ids.filter(Number.isInteger) }));
+  state.sheet.packs = list.filter(p => p && typeof p.name === 'string' && Array.isArray(p.ids)).map(p => ({ name: p.name, code: String(p.code ?? ''), type: String(p.type ?? ''),
+    slots: Array.isArray(p.slots) ? p.slots.map(s => ({ row: +s.row, code: String(s.code ?? ''), id: s.id ?? null, title: String(s.title ?? ''), lv: [0, 1, 2, 3].map(i => s.lv?.[i] ?? '') })) : null, total: +p.total || 0, ids: p.ids.filter(Number.isInteger) }));
   state.sheet.at = Date.now(); index(); saveSheet();
 }
 export async function loadPacks() {
@@ -44,9 +45,10 @@ export function room(except) {
 }
 
 export const validUrl = u => /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(u);
-async function call(url, items) {
+export const editable = () => connected() && packs().some(p => p.slots);
+async function call(url, body) {
   let r, d;
-  try { r = await fetch(url, items ? { method: 'POST', body: JSON.stringify({ items }) } : undefined); } catch { throw new Error('Không gọi được Google Sheets. Kiểm tra mạng và quyền truy cập “Anyone” của mã.'); }
+  try { r = await fetch(url, body ? { method: 'POST', body: JSON.stringify(body) } : undefined); } catch { throw new Error('Không gọi được Google Sheets. Kiểm tra mạng và quyền truy cập “Anyone” của mã.'); }
   try { d = await r.json(); } catch { throw new Error('Google không trả dữ liệu. Kiểm tra mục Who has access đã chọn “Anyone” chưa.'); }
   if (!d.ok) throw new Error(d.message || 'Google Sheets báo lỗi');
   return d;
@@ -59,7 +61,7 @@ let busy = null;
 export function push() {
   return busy ||= (async () => {
     const items = pending(); if (!items.length) return { done: 0, failed: [] };
-    const d = await call(state.sheet.url, items), by = new Map(items.map(i => [i.id, i])), failed = [];
+    const d = await call(state.sheet.url, { items }), by = new Map(items.map(i => [i.id, i])), failed = [];
     for (const r of d.results) {
       const i = by.get(r.id); if (!i) continue;
       if (!r.ok) failed.push(r); else if (i.pack) state.sheet.sent[i.id] = i.pack; else delete state.sheet.sent[i.id];
@@ -68,4 +70,20 @@ export function push() {
     return { done: items.length - failed.length, failed };
   })().finally(() => { busy = null; });
 }
-export const songName = id => songs.get(id)?.title || `Mã ${id}`;
+/* Sửa thẳng trên Sheets. Đánh giá trong máy được chỉnh theo để lần cập nhật sau không đảo ngược thao tác này. */
+export async function edit(op) {
+  const before = new Map(where), d = await call(state.sheet.url, { edit: op }), sent = state.sheet.sent;
+  setPacks(d.packs);
+  for (const m of [...state.marks.values()]) {
+    if (op.op === 'rename' && m.pack === op.name) { patch(m.id, { pack: op.to }, true); continue; }
+    const was = before.get(m.id) || '', now = where.get(m.id) || '';
+    if (was !== now) patch(m.id, { pack: now }, true);
+  }
+  for (const id of new Set([...before.keys(), ...where.keys()])) {
+    const now = where.get(id) || ''; if ((before.get(id) || '') === now) continue;
+    if (now && ['keep', 'love'].includes(state.marks.get(id)?.s)) sent[id] = now; else delete sent[id];
+  }
+  saveSheet(); changed('packs'); changed('marks');
+}
+export const slotName = s => songs.get(s.id)?.title || s.title || `Mã ${s.id}`;
+export const songName = id => songs.get(id)?.title || packs().flatMap(p => p.slots || []).find(s => s.id === id)?.title || `Mã ${id}`;

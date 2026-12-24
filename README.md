@@ -20,7 +20,7 @@ Mở <http://localhost:8090>. Không mở trực tiếp `index.html`: YouTube t�
 
 ## Xếp pack và cập nhật Google Sheets
 
-Vào Danh sách → Pack → Kết nối Google Sheets và làm theo các bước trên màn hình. Mã cần dán nằm ở `tools/google-sheets.gs`. Mã chỉ điền cột Mã bài ở dòng còn trống của Trang tính3.
+Vào Danh sách → Pack → Kết nối Google Sheets và làm theo các bước trên màn hình. Mã cần dán nằm ở `tools/google-sheets.gs`. Nút Cập nhật chỉ điền cột Mã bài ở dòng còn trống của Trang tính3. Bấm vào tên pack để sửa bài, level, mã, thứ tự và tên pack ngay trong app.
 
 `data/packs.json` là bản chép danh sách pack dùng khi chưa kết nối. Tệp này có tên pack của game nên đã nằm trong `.gitignore`. Nếu tải tệp lên GitHub bằng tay thì đừng chọn nó.
 

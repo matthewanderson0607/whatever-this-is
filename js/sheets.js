@@ -72,8 +72,8 @@ export function drawPacks() {
     const [p] = g, n = g.reduce((x, q) => x + q.ids.filter(i => !off.has(i)).length + (add.get(q.name) || []).length, 0), total = g.reduce((x, q) => x + q.total, 0);
     const line = (id, ...t) => (t = t.filter(Boolean).join(', '), `<li${langAttr(packs.songName(id))}>${esc(packs.songName(id))}${t ? `<small lang="vi">${esc(t)}</small>` : ''}</li>`);
     const items = g.map(q => q.ids.map(i => line(i, q !== p && 'Ending', off.has(i) && 'chờ chuyển đi')).join('') + (add.get(q.name) || []).map(i => line(i, q !== p && 'Ending', packsFail.get(i) || 'chờ cập nhật')).join('')).join('');
-    return `<section class="pack"><h3><span>${esc(packs.label(p))}</span><b>${n}/${total}</b></h3>${items ? `<ul>${items}</ul>` : ''}</section>`;
-  }).join('') : '<p>Chưa có danh sách pack. Kết nối Google Sheets để tải về.</p>'}`;
+    return `<section class="pack"><h3>${packs.editable() ? `<button type="button" data-pack="${esc(p.name)}">${esc(packs.label(p))}</button>` : `<span>${esc(packs.label(p))}</span>`}<b>${n}/${total}</b></h3>${items ? `<ul>${items}</ul>` : ''}</section>`;
+  }).join('') : '<p>Chưa có danh sách pack. Kết nối Google Sheets để tải về.</p>'}${packs.editable() ? '<button type="button" class="btn" data-new-pack>Thêm pack</button>' : packs.connected() ? '<p class="help">Muốn sửa pack tại đây, hãy dán mã mới vào Apps Script rồi Deploy lại.</p>' : ''}`;
 }
 export function openPacks() {
   flushNotes(); packsFail = new Map(); packsNote = '';
@@ -88,16 +88,90 @@ export function openPacks() {
     drawPacks();
   }, 'sync');
   openSheet('Pack', el, [send], { onClose: () => { packsEl = null; } });
+  el.onclick = e => { const b = e.target.closest('[data-pack]'); if (b) openPack(b.dataset.pack); else if (e.target.closest('[data-new-pack]')) openPackForm(); };
   packsEl = el; drawPacks();
   if (packs.connected()) packs.pull().catch(e => { packsNote = e.message; drawPacks(); });
 }
+/* ---------- Sửa pack ---------- */
+const LV = ['Easy', 'Normal', 'Hard', 'Expert'], lvText = v => v === '' ? '–' : String(v).replace('.', ',');
+const findPack = name => packs.packs().find(p => p.name === name);
+const ref = (p, s) => ({ row: s.row, name: p.name, id: s.id });
+async function saving(btns, help, op, then) {
+  btns.forEach(b => { b.disabled = true; }); help.textContent = 'Đang lưu vào Sheets';
+  try { await packs.edit(op); snack('Đã lưu vào Sheets'); if (help.isConnected) then(); }
+  catch (e) { help.textContent = e.message; btns.forEach(b => { b.disabled = false; }); packs.pull().catch(() => {}); }
+}
+function openPack(name) {
+  flushNotes(); const g = packs.groups().find(x => x.some(p => p.name === name)); if (!g) return openPacks();
+  const el = node(`<div><p class="help" role="status"></p>${g.map(p => `${p === g[0] ? '' : '<div class="label sub">Ending</div>'}<ol class="slots">${p.slots.map((s, i) => `<li>
+    <button type="button" class="slot" data-p="${esc(p.name)}" data-i="${i}"><small>${esc(s.code)}</small><b${s.id ? langAttr(packs.slotName(s)) : ' class="blank"'}>${s.id ? esc(packs.slotName(s)) : 'Còn trống'}</b><span>${s.lv.some(x => x !== '') ? s.lv.map(lvText).join(' / ') : ''}</span></button>
+    <button type="button" class="icon-btn" data-up="${i}" data-p="${esc(p.name)}" aria-label="Đưa lên trên"${i ? '' : ' disabled'}>${icon('expand_more', 'flip')}</button></li>`).join('')}</ol>`).join('')}
+    <div class="group wrap"></div></div>`), help = $('.help', el), again = () => openPack(name);
+  const add = button('Thêm một chỗ', '', () => saving($$('button', el), help, { op: 'addSlot', name: g[0].name }, again));
+  $('.group', el).append(add, button('Đổi tên pack', '', () => openPackForm(g[0])));
+  el.addEventListener('click', e => {
+    const s = e.target.closest('.slot'), u = e.target.closest('[data-up]');
+    if (s) openSlot(s.dataset.p, +s.dataset.i);
+    if (u) { const p = findPack(u.dataset.p), i = +u.dataset.up; saving($$('button', el), help, { op: 'swap', a: ref(p, p.slots[i - 1]), b: ref(p, p.slots[i]) }, again); }
+  });
+  openSheet(packs.label(g[0]), el, [button('Tất cả pack', 'text', openPacks, 'arrow_back')]);
+}
+function openSlot(name, i) {
+  const p = findPack(name), s = p?.slots[i]; if (!s) return openPacks();
+  let id = s.id, title = s.id ? packs.slotName(s) : '';
+  const free = q => (q.slots || []).find(x => !x.id && x.lv.every(v => v === '')) || (q.slots || []).find(x => !x.id);
+  const el = node(`<div><div class="group picked"><b></b><span class="wrap"></span></div>
+    <div class="group"><label class="field"><span>Tìm bài để đặt vào đây</span><input data-q autocomplete="off" spellcheck="false" placeholder="Tên bài, nghệ sĩ hoặc ID"></label><div class="picks"></div></div>
+    <div class="group four">${LV.map((n, k) => `<label class="field"><span>${n}</span><input inputmode="decimal" maxlength="5" autocomplete="off" data-lv="${k}" value="${s.lv[k] === '' ? '' : lvText(s.lv[k])}"></label>`).join('')}</div>
+    <div class="group two"><label class="field"><span>Mã</span><input data-code maxlength="20" autocomplete="off" value="${esc(s.code)}"></label>
+      <label class="field pick"><span>Chuyển sang pack</span><select><option value="">Giữ nguyên</option>${packs.groups().flat().filter(q => q.name !== name).map(q => `<option value="${esc(q.name)}"${free(q) ? '' : ' disabled'}>${esc(packs.label(q))}${free(q) ? '' : ' (đầy)'}</option>`).join('')}</select>${icon('expand_more')}</label></div>
+    <p class="help" role="status"></p></div>`), help = $('.help', el), q = $('[data-q]', el), move = $('select', el), box = $('.picks', el), back = () => openPack(name);
+  const setLv = v => $$('[data-lv]', el).forEach((x, k) => { x.value = v[k]; });
+  const paint = () => {
+    $('.picked b', el).textContent = id ? title : 'Còn trống'; $('.picked b', el).lang = id ? 'ja' : ''; move.disabled = !s.id || id !== s.id;
+    $('.picked .wrap', el).replaceChildren(...(id && songs.get(id)?.yt ? [button('Nghe', '', async () => { await closeSheet(); audition(id); go('listen'); }, 'play_arrow')] : []), ...(id ? [button('Gỡ bài', '', () => { id = null; setLv(['', '', '', '']); move.value = ''; paint(); }, 'close')] : []));
+  };
+  const suggest = () => {
+    const t = norm(q.value).trim(), can = x => !packs.packInSheet(x.id) && x.id !== id;
+    const list = t ? [...songs.values()].filter(x => can(x) && (String(x.id) === t || norm(`${x.title} ${x.artist}`).includes(t))).sort((a, b) => (String(b.id) === t) - (String(a.id) === t) || !!statusOf(b.id) - !!statusOf(a.id)) : [...tabSongs('love'), ...tabSongs('keep')].filter(can);
+    box.innerHTML = list.slice(0, 6).map(x => `<button type="button" data-id="${x.id}"><b${langAttr(x.title)}>${esc(x.title)}</b><small${langAttr(x.artist)}>${esc([x.artist, mark(x.id).diff && mark(x.id).diff + ' sao'].filter(Boolean).join(' · '))}</small></button>`).join('') || (t ? '<p class="help">Không có bài phù hợp, hoặc bài đã nằm trong pack khác.</p>' : '');
+  };
+  q.oninput = suggest; paint(); suggest();
+  box.onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; if (id !== null) setLv(['', '', '', '']); id = +b.dataset.id; title = packs.songName(id); q.value = ''; move.value = ''; paint(); suggest(); };
+  const save = button('Lưu vào Sheets', 'primary', () => {
+    const lv = $$('[data-lv]', el).map(x => { const t = x.value.trim().replace(',', '.'); return t === '' ? '' : Number(t); }), code = $('[data-code]', el).value.trim();
+    if (lv.some(x => x !== '' && !(x >= 0 && x < 100))) { help.textContent = 'Level phải là số, ví dụ 11,5.'; return; }
+    if (!code) { help.textContent = 'Mã đang trống.'; return; }
+    const same = id === s.id && code === s.code && lv.every((x, k) => String(x) === String(s.lv[k]));
+    const shift = () => { const a = findPack(name), b = findPack(move.value); return { op: 'swap', a: ref(a, a.slots[i]), b: ref(b, free(b)) }; };
+    if (same && !move.value) return back();
+    if (same) return saving([save], help, shift(), back);
+    saving([save], help, { op: 'slot', slot: ref(p, s), id, code, lv }, () => move.value ? saving([save], help, shift(), back) : back());
+  }, 'check');
+  openSheet(`${s.code}, bài ${i + 1}`, el, [button('Quay lại', 'text', back, 'arrow_back'), save]);
+}
+function openPackForm(p) {
+  const types = [...new Set(packs.packs().map(x => x.type).filter(Boolean))];
+  const el = node(`<div><div class="group"><label class="field"><span>Tên pack</span><input data-f="name" maxlength="150" autocomplete="off" value="${esc(p?.name)}"></label></div>
+    <div class="group two">${p ? '' : '<label class="field"><span>Mã</span><input data-f="code" maxlength="20" autocomplete="off" placeholder="ST04"></label>'}<label class="field"><span>Loại</span><input data-f="type" maxlength="40" autocomplete="off" list="pack-types" value="${esc(p?.type)}"></label>${p ? '' : '<label class="field"><span>Số bài</span><input data-f="count" inputmode="numeric" maxlength="2" value="5"></label>'}</div>
+    <datalist id="pack-types">${types.map(t => `<option value="${esc(t)}">`).join('')}</datalist><p class="help" role="status">${p ? '' : 'Pack mới được thêm vào cuối bảng.'}</p></div>`), help = $('.help', el), val = k => $(`[data-f=${k}]`, el)?.value.trim();
+  const save = button('Lưu vào Sheets', 'primary', () => {
+    const name = val('name'), type = val('type'); if (!name || !type || (!p && !val('code'))) { help.textContent = 'Điền đủ các ô đã nhé.'; return; }
+    saving([save], help, p ? { op: 'rename', name: p.name, to: name, type } : { op: 'addPack', name, type, code: val('code'), count: +val('count') }, () => openPack(name));
+  }, 'check');
+  openSheet(p ? 'Đổi tên pack' : 'Thêm pack', el, [button('Quay lại', 'text', () => p ? openPack(p.name) : openPacks(), 'arrow_back'), save]);
+}
 export function openConnect() {
   let code = ''; const got = fetch('tools/google-sheets.gs').then(r => r.ok ? r.text() : '').then(t => { code = t; }, () => {});
-  const el = node(`<div><ol class="steps"><li>Trên máy tính, mở <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> để tạo dự án mới.</li><li>Xóa hết mã có sẵn, dán mã này vào.<div data-copy></div></li><li>Dán link bảng tính vào giữa hai dấu nháy ở dòng <b>const LINK = ''</b> rồi bấm Lưu.</li>
-    <li>Chọn Deploy → New deployment, loại Web app. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Bấm Deploy và cấp quyền.</li><li>Chép Web app URL, dán vào đây.</li></ol>
-    <label class="field"><span>Web app URL</span><input type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
-    <p class="help" role="status">Ai có địa chỉ này đều xem được danh sách pack và xếp được bài, nên đừng chia sẻ. Địa chỉ chỉ lưu trong trình duyệt này.</p></div>`), input = $('input', el), help = $('.help', el);
-  $('[data-copy]', el).append(button('Sao chép mã', '', async () => { if (!code) await got; snack(code && await copyText(code) ? 'Đã sao chép mã' : 'Không sao chép được. Mã nằm trong tools/google-sheets.gs'); }, 'content_copy'));
+  const el = node(`<div><ol class="steps"><li><label class="field"><span>Dán link bảng tính</span><input data-link type="url" autocomplete="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/…"></label><div data-copy></div></li>
+    <li>Trên máy tính, mở <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a>, xóa hết mã có sẵn, dán mã vừa chép rồi bấm Lưu.</li>
+    <li>Chọn Deploy → New deployment, loại Web app. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Bấm Deploy và cấp quyền.</li><li>Chép Web app URL, dán vào ô dưới.</li></ol>
+    <label class="field"><span>Web app URL</span><input data-url type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <p class="help" role="status">Ai có địa chỉ này đều xem và sửa được pack, nên đừng chia sẻ. Địa chỉ chỉ lưu trong trình duyệt này.</p></div>`), input = $('[data-url]', el), help = $('.help', el);
+  $('[data-copy]', el).append(button('Sao chép mã', '', async () => { if (!code) await got;
+    const link = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.exec($('[data-link]', el).value.trim())?.[0];
+    if (!link) return snack('Dán link bảng tính vào ô trên trước đã');
+    snack(code && await copyText(code.replace("const LINK = ''", `const LINK = '${link}/edit'`)) ? 'Đã sao chép mã' : 'Không sao chép được. Mã nằm trong tools/google-sheets.gs'); }, 'content_copy'));
   input.value = state.sheet.url;
   const save = button('Kết nối', 'primary', async () => {
     const u = input.value.trim(); if (!packs.validUrl(u)) { help.textContent = 'Địa chỉ phải bắt đầu bằng https://script.google.com/ và kết thúc bằng /exec.'; return; }

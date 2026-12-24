@@ -263,6 +263,14 @@ body:not([data-view=listen]) #stage{visibility:hidden}
 .pack h3{display:flex;gap:16px;justify-content:space-between;font-size:15px;line-height:20px;font-weight:600}.pack h3 b{font-variant-numeric:tabular-nums;color:var(--on-variant)}
 .pack ul{list-style:none;margin:6px 0 0;padding:0;font-size:14px;line-height:22px;color:var(--on-variant)}.pack li{overflow-wrap:anywhere}.pack small{margin-left:8px;font-size:13px;color:var(--primary)}
 .pack-note{padding:12px 14px;border-radius:12px;background:var(--reject-container);color:var(--on-reject-container);font-size:14px;line-height:20px}
+.pack h3 button{text-align:left;font-weight:600;text-decoration:underline;text-decoration-color:var(--outline);text-underline-offset:4px;min-height:32px;margin:-6px 0}
+.slots{list-style:none;margin:0;padding:0}.slots li{display:flex;align-items:center;border-bottom:1px solid var(--outline-variant)}.label.sub{margin:18px 0 0}
+.slot{flex:1;min-width:0;min-height:60px;padding:8px 0;text-align:left;display:grid;grid-template-columns:52px 1fr;column-gap:8px;align-content:center;line-height:20px}
+.slot small{font-size:13px;color:var(--on-variant)}.slot b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slot .blank{font-weight:400;color:var(--on-variant)}.slot span{grid-column:2;font-size:13px;color:var(--on-variant);font-variant-numeric:tabular-nums}
+.flip{transform:rotate(180deg)}
+.picked b{display:block;font-size:18px;line-height:24px;margin-bottom:10px;overflow-wrap:anywhere}
+.picks button{display:block;width:100%;min-height:52px;padding:6px 2px;text-align:left;border-bottom:1px solid var(--outline-variant)}.picks :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.picks b{font-weight:600}.picks small{font-size:13px;color:var(--on-variant)}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.four input{padding:0 10px}
 .steps{margin:0 0 20px;padding-left:20px;line-height:1.5}.steps li{margin-bottom:12px}.steps .btn{margin-top:10px}
 .view-head .btn{min-height:40px;padding:0 16px;margin-right:4px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
