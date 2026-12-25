@@ -19,6 +19,7 @@ export const state = {
   broken: new Map(),     // id → {code, at}
   used: new Set(),       // mã bài đã có trong game
   packs: [],             // xem packs.js
+  placed: new Set(),     // bài vừa được duyệt do thêm vào pack, để màn hình Nghe bỏ qua
   where: new Map(),      // mã bài → tên pack đang chứa
   settings: { ...DEFAULTS },
   deck: { source: 'new', filter: emptyFilter(), current: null, upcoming: [] },

@@ -93,7 +93,7 @@ export function songForm(s, { compact = false } = {}) {
     patch(s.id, Object.fromEntries([...dirty].map(k => [k, all[k]]))); dirty.clear();
   };
   const later = k => () => { dirty.add(k); clearTimeout(timer); timer = setTimeout(save, 350); };
-  note.oninput = later('note'); level.oninput = later('level'); pack.onchange = () => { dirty.add('pack'); save(); };
+  note.oninput = later('note'); level.oninput = later('level'); pack.onchange = () => { dirty.add('pack'); save(); paint(); };
   el.flush = () => { if (dirty.size) save(); };
   note.onblur = level.onblur = el.flush; flushers.add(new WeakRef(el));
   $('[data-tags]', el).append(tagPicker(m, v => patch(s.id, v)));
@@ -137,22 +137,35 @@ function tagPicker(from, onPick) {
 }
 let approving = null;
 export const closeApprove = () => { if (approving != null && approving !== current()?.id) closeSheet(); };
+/* Danh sách pack để chọn, chia theo thư mục. Bấm lại pack đang chọn để bỏ. */
+function packPicker(now, onPick) {
+  const types = new Map(); for (const g of packs.groups()) types.set(g[0].type, [...(types.get(g[0].type) || []), ...g]);
+  const el = node(`<div>${types.size ? [...types].map(([t, l]) => `<div class="group"><div class="label">${esc(t || 'Chưa phân loại')}</div><div class="picks choose">${l.map(p => `<button type="button" data-p="${esc(p.name)}"><span><b>${esc(p.parent ? `${p.parent} · Ending` : p.name)}</b><small>${esc([packs.codeOf(p), `${fmt(p.slots.length)} bài`].filter(Boolean).join(' · '))}</small></span>${icon('check')}</button>`).join('')}</div></div>`).join('') : '<p>Chưa có pack nào. Bạn tạo pack ở tab Pack nhé.</p>'}</div>`);
+  const show = () => $$('[data-p]', el).forEach(b => b.setAttribute('aria-pressed', b.dataset.p === now)); show();
+  el.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; if (e.detail) b.blur(); now = now === b.dataset.p ? '' : b.dataset.p; show(); onPick(now); };
+  return el;
+}
 export function openApprove(id) {
   const s = songs.get(id); if (!s || approving === id) return;
-  let v = { diff: mark(id).diff ?? null, moods: mark(id).moods || [] }, sent = false;
+  let v = { diff: mark(id).diff ?? null, moods: mark(id).moods || [] }, pack = packs.packOf(mark(id)), sent = false;
   const done = button('Duyệt', 'primary', async () => {
-    if (sent || !v.diff) return; sent = true; await closeSheet();
-    if (current()?.id === id) act(statusOf(id) === 'love' ? 'love' : 'keep', { diff: v.diff, moods: [...v.moods], pack: pick.value });
+    if (sent || done.disabled) return; sent = true; await closeSheet();
+    if (current()?.id === id) act(statusOf(id) === 'love' ? 'love' : 'keep', { diff: v.diff, moods: [...v.moods], pack });
   }, 'check');
-  const slot = node(`<label class="field pick"><select aria-label="Pack">${packOptions(id)}</select>${icon('expand_more')}</label>`), pick = $('select', slot); pick.onchange = () => pick.blur();
-  const picker = tagPicker(v, x => { v = x; done.disabled = !v.diff; }); done.disabled = !v.diff;
+  // Đã chọn pack thì khỏi cần chấm sao.
+  const paint = () => { const p = packs.find(pack); done.disabled = !v.diff && !p; done.lastChild.textContent = p ? `Duyệt vào ${p.parent ? 'Ending' : packs.codeOf(p) || p.name}` : 'Duyệt'; };
+  const picker = tagPicker(v, x => { v = x; paint(); }), choose = packPicker(pack, x => { pack = x; paint(); });
+  const tabs = node('<div class="seg small" role="group" aria-label="Duyệt"><button type="button" data-tab="0">Đánh giá</button><button type="button" data-tab="1">Thêm vào pack</button></div>');
+  const tab = n => { picker.hidden = n !== 0; choose.hidden = n !== 1; $$('[data-tab]', tabs).forEach(b => b.setAttribute('aria-pressed', +b.dataset.tab === n)); $('#sheet-body').scrollTop = 0; };
+  tabs.onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { if (e.detail) b.blur(); tab(+b.dataset.tab); } };
   const keys = e => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input,textarea,select')) return;
     const star = /^[1-5]$/.test(e.key); if (!star && (e.key !== 'Enter' || e.target.closest?.('button'))) return;
-    e.preventDefault(); e.stopPropagation(); if (star) picker.setDiff(+e.key); else if (!e.repeat) done.click();
+    e.preventDefault(); e.stopPropagation(); if (star) { tab(0); picker.setDiff(+e.key); } else if (!e.repeat) done.click();
   };
-  openSheet('Duyệt bài này', picker, [slot, done], { onClose: () => { approving = null; removeEventListener('keydown', keys, true); } });
-  approving = id; addEventListener('keydown', keys, true);
+  const body = node('<div class="approve"></div>'); body.append(tabs, picker, choose); paint();
+  openSheet('Duyệt bài này', body, [done], { onClose: () => { approving = null; removeEventListener('keydown', keys, true); } });
+  tab(0); approving = id; addEventListener('keydown', keys, true);
 }
 export function openNote(id) {
   if (isWide()) { go('listen'); setTimeout(() => $('#now-form textarea')?.focus(), 30); } else openDetail(id, true);

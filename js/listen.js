@@ -120,7 +120,13 @@ export function start(play) {
   loadPlayer(s, play); fill(front, s); fillBack(); theme(s); changed('song');
 }
 /* Nghe một bài cụ thể từ danh sách. */
+/* Bài đang chờ mà đã được thêm vào pack ở nơi khác thì không hỏi duyệt nữa. */
+export function skipPlaced() {
+  const skip = state.placed.has(state.deck.current); state.placed.clear(); if (!skip) return;
+  settle(); advance(); start(true);
+}
 export function audition(id) {
+  state.placed.clear();
   if (id === state.deck.current && !trouble) { if (!player.isPlaying()) player.play(); return; }
   settle(); jumpTo(id); start(true);
 }

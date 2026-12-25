@@ -18,7 +18,7 @@ function show() {
   document.body.dataset.view = v;
   $$('.view').forEach(x => { x.hidden = x.id !== 'view-' + v; });
   $$('#nav a').forEach(a => a.dataset.view === (v === 'stats' ? 'library' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  lists.drawView(v, true); layout();
+  lists.drawView(v, true); layout(); if (v === 'listen' && was && was !== v) listen.skipPlaced();
   // Trên điện thoại, trình phát bị che khi sang trang khác: tạm dừng rồi phát tiếp lúc quay lại.
   if (!listen.isWide()) {
     if (was === 'listen' && v !== 'listen') { resume = playing; if (playing) player.pause(); }

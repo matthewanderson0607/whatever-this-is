@@ -1,5 +1,5 @@
 import { songs } from './songs.js';
-import { state, hooks, patch, savePacks, saveHistory, changed } from './store.js';
+import { state, hooks, patch, statusOf, savePacks, saveHistory, changed } from './store.js';
 
 /* state.packs = [{name, code, type, parent, ver, slots: [{code, id, title, artist, lv: [E, N, H, X], ver, xver}]}]
    slots chỉ gồm bài có thật, dài ngắn tùy ý. code và ver của pack dùng cho bài đầu tiên. Tên pack là khóa. parent: pack Ending thuộc về chương nào. */
@@ -41,6 +41,18 @@ const save = () => { index(); savePacks(); };
 function follow(before) {
   for (const m of [...state.marks.values()]) { const was = before.get(m.id) || '', now = packInApp(m.id); if (was !== now) patch(m.id, { pack: now }, true); }
 }
+/* Có pack nghĩa là đã duyệt. Trả về trạng thái cũ để hoàn tác. */
+const approved = id => !songs.has(id) || ['love', 'keep'].includes(statusOf(id));
+function approve(before, at) {
+  const old = [];
+  for (const id of state.where.keys()) if (!before.has(id) && !approved(id)) {
+    const m = state.marks.get(id); old.push([id, { s: m?.s || '', at: m?.at || null }]);
+    patch(id, { s: 'keep', at, pack: packInApp(id) }, true); state.placed.add(id);
+  }
+  return old;
+}
+/* Lúc mở app và sau khi khôi phục: bài trong pack mà chưa chấm hoặc để sau thì tính là đã duyệt. */
+function sweep() { for (const id of state.where.keys()) if (songs.has(id) && ['', 'later'].includes(statusOf(id))) patch(id, { s: 'keep', at: null, pack: packInApp(id) }, true); }
 const song = s => ({ id: s.id, title: s.title, artist: s.artist, lv: s.lv, ver: s.ver, xver: s.xver });      // mã thuộc về vị trí, phần còn lại theo bài
 function nextCode(p) {
   if (!p.slots.length) return p.code;
@@ -62,7 +74,7 @@ function put(id, name) {
   if (packInApp(id) === name || (name && !find(name))) return;
   const from = find(packInApp(id)), carry = from && remove(from, from.slots.findIndex(s => s.id === id));
   if (name) add(find(name), carry || { id });
-  save(); changed('packs');
+  save(); if (name && !approved(id)) patch(id, { s: 'keep', at: Date.now() }, true); changed('packs');
 }
 hooks.pack = put;
 /* Đánh giá có ghi pack mà bài chưa nằm trong đó, ví dụ chọn từ bản trước. */
@@ -74,9 +86,9 @@ hooks.restore = (list, replace) => {
     else for (const p of add) if (!find(p.name)) { p.slots = p.slots.filter(s => !state.where.has(s.id)); state.packs.push(p); }
     state.packs = clean(state.packs); save();
   }
-  adopt();
+  adopt(); sweep();
 };
-export function init() { state.packs = clean(state.packs); index(); adopt(); }
+export function init() { state.packs = clean(state.packs); index(); adopt(); sweep(); }
 
 /* ---------- Sửa pack ---------- */
 const need = (v, what, n) => { v = text(v, n); if (!v) throw new Error(`${what} đang trống`); return v; };
@@ -137,9 +149,10 @@ const OPS = {
 /* Trả về hàm hoàn tác. Lỗi giữa chừng thì giữ nguyên như cũ. */
 export function edit(e) {
   const old = structuredClone(state.packs), before = state.where;
-  const set = list => { const w = state.where; state.packs = list; save(); follow(w); changed('packs'); changed('marks'); };
+  let was = [];
+  const set = list => { const w = state.where; state.packs = list; save(); follow(w); for (const [id, m] of was) { patch(id, m, true); state.placed.delete(id); } changed('packs'); changed('marks'); };
   try { OPS[e.op](e); } catch (err) { state.packs = old; throw err; }
-  index(); savePacks(); follow(before); changed('packs'); changed('marks');
+  index(); savePacks(); follow(before); was = approve(before, ['replace', 'merge'].includes(e.op) ? null : Date.now()); changed('packs'); changed('marks');
   return () => set(old);
 }
 

@@ -257,7 +257,7 @@ body:not([data-view=listen]) #stage{visibility:hidden}
 .star-row .lit{color:var(--star)}.star-row .lit .ms{font-variation-settings:"FILL" 1}
 .star-row button:active .ms{transform:scale(1.25)}
 .moods{gap:6px}.moods .chip{min-height:38px;padding:0 13px}
-.sheet-body:has(>div>.group>.star-row){padding-bottom:12px}.group:has(>.moods){margin-top:12px}
+.sheet-body:has(.star-row){padding-bottom:12px}.group:has(>.moods){margin-top:12px}
 .sheet-foot .field{flex:1;min-width:0}.sheet-foot select{border-radius:24px;text-overflow:ellipsis;font-size:15px}
 .slots{list-style:none;margin:0;padding:0}.slots li{display:flex;align-items:center;border-bottom:1px solid var(--outline-variant)}.label.sub{margin:18px 0 0}
 .slot{flex:1;min-width:0;min-height:60px;padding:8px 0;text-align:left;display:grid;grid-template-columns:52px 1fr;column-gap:8px;align-content:center;line-height:20px}
@@ -265,6 +265,8 @@ body:not([data-view=listen]) #stage{visibility:hidden}
 .flip{transform:rotate(180deg)}
 .picked b{display:block;font-size:18px;line-height:24px;margin-bottom:10px;overflow-wrap:anywhere}
 .picks button{display:block;width:100%;min-height:52px;padding:6px 2px;text-align:left;border-bottom:1px solid var(--outline-variant)}.picks :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.picks b{font-weight:600}.picks small{font-size:13px;color:var(--on-variant)}
+.choose button{display:flex;align-items:center;gap:12px}.choose span:first-child{flex:1;min-width:0}.choose .ms{color:var(--primary);visibility:hidden}.choose [aria-pressed=true] .ms{visibility:visible}.choose [aria-pressed=true] b{color:var(--primary)}
+.approve{min-height:300px}.approve>.seg{position:sticky;top:0;z-index:1;background:var(--low);padding-bottom:12px}
 .four{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.four input{padding:0 10px}
 .seg.tabs{padding:4px 16px 8px;flex:none}.seg.tabs button{min-height:44px}.seg.small button{min-height:40px;font-size:13px}
 .folders{padding:4px 0 24px}
@@ -364,6 +366,7 @@ kbd{font:600 13px/1 var(--font);background:var(--highest);border-radius:6px;padd
   .view-head{min-height:72px;padding:12px 12px 4px 24px}
   .tracks h2{background:var(--low)}
   .search-field{margin-top:16px;background:var(--highest)}
+  .approve>.seg{background:var(--container)}
   #sheet{left:auto;margin:0;width:var(--side);max-width:none;top:0;max-height:none;border-radius:0;background:var(--container);transform:translateX(105%);padding-bottom:0;visibility:hidden;transition:transform .25s var(--accel),visibility 0s .25s}
   #sheet.on{transform:none;visibility:visible;transition:transform .4s var(--decel)}
   #sheet::after,.sheet-head::before{display:none}
