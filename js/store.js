@@ -1,4 +1,4 @@
-import { songs, byOldId, emptyFilter } from './songs.js';
+import { songs, byOldId, emptyFilter, applyFix, cleanFix } from './songs.js';
 
 export const STATUS = {
   love: { name: 'Yêu thích', icon: 'favorite' }, keep: { name: 'Duyệt', icon: 'check' },
@@ -19,6 +19,7 @@ export const state = {
   broken: new Map(),     // id → {code, at}
   used: new Set(),       // mã bài đã có trong game
   packs: [],             // xem packs.js
+  fixes: new Map(),      // mã bài → thông tin tự sửa {title, artist, genre, bpmMin, bpmMax}
   placed: new Set(),     // bài vừa được duyệt do thêm vào pack, để màn hình Nghe bỏ qua
   where: new Map(),      // mã bài → tên pack đang chứa
   settings: { ...DEFAULTS },
@@ -49,9 +50,10 @@ export async function loadStore() {
     db = await open();
     db.onversionchange = () => db.close();
     const tx = db.transaction(['marks', 'kv']), kv = tx.objectStore('kv');
-    const [marks, settings, deck, broken, used, history, migrated, packs, sheet] = await Promise.all([
-      wrap(tx.objectStore('marks').getAll()), ...['settings', 'deck', 'broken', 'used', 'history', 'migrated', 'packs', 'sheet'].map(k => wrap(kv.get(k)))]);
+    const [marks, settings, deck, broken, used, history, migrated, packs, sheet, fixes] = await Promise.all([
+      wrap(tx.objectStore('marks').getAll()), ...['settings', 'deck', 'broken', 'used', 'history', 'migrated', 'packs', 'sheet', 'fixes'].map(k => wrap(kv.get(k)))]);
     for (const m of marks) if (songs.has(m.id)) state.marks.set(m.id, m);
+    putFixes(fixes);
     Object.assign(state.settings, settings); state.packs = packs || (sheet?.packs || []).filter(p => p.slots?.length);
     if (sheet) { put('packs', state.packs); drop('sheet'); }      // bản trước nối Google Sheets, giờ bỏ
     if (deck) Object.assign(state.deck, deck, { filter: { ...emptyFilter(), ...deck.filter } });
@@ -73,6 +75,14 @@ export const saveBroken = () => put('broken', [...state.broken]);
 export const saveUsed = () => put('used', [...state.used]);
 function drop(key) { try { db.transaction('kv', 'readwrite').objectStore('kv').delete(key); } catch (e) { fail(e); } }
 export const savePacks = () => put('packs', structuredClone(state.packs));
+const saveFixes = () => put('fixes', [...state.fixes]);
+function putFixes(list) {
+  for (const e of Array.isArray(list) ? list : []) { const fix = Array.isArray(e) && cleanFix(e[0], e[1]); if (fix) { state.fixes.set(e[0], fix); applyFix(e[0], fix); } }
+}
+export function setFix(id, raw) {
+  const fix = cleanFix(id, raw); fix ? state.fixes.set(id, fix) : state.fixes.delete(id);
+  applyFix(id, fix); saveFixes(); changed('all');
+}
 export const saveHistory = () => put('history', state.history);
 
 let persistAsked = false;
@@ -154,7 +164,7 @@ export function jumpTo(id) {
 /* ---------- Sao lưu ---------- */
 export const backup = () => JSON.stringify({
   app: 'tham-nhac-bms', version: 1, exportedAt: new Date().toISOString(),
-  marks: [...state.marks.values()], packs: state.packs, used: [...state.used], broken: [...state.broken], settings: state.settings
+  marks: [...state.marks.values()], packs: state.packs, fixes: [...state.fixes], used: [...state.used], broken: [...state.broken], settings: state.settings
 }, null, 1);
 
 function convertOld(marks, at) {
@@ -214,6 +224,10 @@ export function restore(data, replace) {
   for (const e of Array.isArray(data.broken) ? data.broken : []) if (Array.isArray(e) && songs.has(e[0]) && Number.isInteger(e[1]?.code)) state.broken.set(e[0], { code: e[1].code, at: +e[1].at || 0 });
   if (data.settings && typeof data.settings === 'object')
     for (const k of Object.keys(DEFAULTS)) if (typeof data.settings[k] === typeof DEFAULTS[k]) state.settings[k] = data.settings[k];
+  if (Array.isArray(data.fixes)) {      // khi gộp, thông tin đã sửa trên máy được giữ
+    if (replace) { for (const id of state.fixes.keys()) applyFix(id, null); state.fixes.clear(); }
+    putFixes(data.fixes.filter(e => !state.fixes.has(e?.[0]))); saveFixes();
+  }
   state.history = []; hooks.restore?.(data.packs, replace);
   saveUsed(); saveBroken(); saveSettings(); saveHistory(); changed('all'); return n;
 }

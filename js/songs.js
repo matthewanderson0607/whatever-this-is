@@ -6,6 +6,32 @@ export let videoCount = 0;
 
 export const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC').replaceAll('đ', 'd');
 
+function index(s) { s.hay = norm([s.title, s.artist, s.event, s.genre].join(' ')); s.hayArtist = norm(s.artist); }
+
+/* Thông tin người dùng tự sửa, chồng lên dữ liệu gốc. fix rỗng thì trả về bản gốc. */
+const EDITABLE = ['title', 'artist', 'genre', 'bpmMin', 'bpmMax', 'approx'];
+const base = new Map();
+export const original = id => songs.has(id) ? { ...songs.get(id), ...base.get(id) } : undefined;
+export function applyFix(id, fix) {
+  const s = songs.get(id); if (!s) return;
+  if (!base.has(id)) base.set(id, Object.fromEntries(EDITABLE.map(k => [k, s[k]])));
+  Object.assign(s, base.get(id), fix); if (fix && 'bpmMin' in fix) s.approx = 0;
+  index(s);
+}
+/* Chỉ giữ phần hợp lệ và khác bản gốc. Không còn gì khác thì trả về null. */
+export function cleanFix(id, raw) {
+  const o = original(id), fix = {}; if (!o || !raw || typeof raw !== 'object') return null;
+  for (const [k, n] of [['title', 200], ['artist', 200], ['genre', 100]]) {
+    if (typeof raw[k] !== 'string') continue; const v = raw[k].trim().slice(0, n);
+    if ((v || k !== 'title') && v !== o[k]) fix[k] = v;
+  }
+  if ('bpmMin' in raw) {
+    const ok = v => Number.isFinite(v) && v > 0 && v < 10000, lo = raw.bpmMin, hi = raw.bpmMax ?? lo;
+    if (lo == null ? o.bpmMin != null : ok(lo) && ok(hi) && (lo !== o.bpmMin || hi !== o.bpmMax)) { fix.bpmMin = lo == null ? null : Math.min(lo, hi); fix.bpmMax = lo == null ? null : Math.max(lo, hi); }
+  }
+  return Object.keys(fix).length ? fix : null;
+}
+
 export async function loadSongs() {
   const res = await fetch('data/songs.json');
   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -14,8 +40,7 @@ export async function loadSongs() {
     const s = {}; fields.forEach((f, i) => { s[f] = r[i] ?? null; });
     s.rank ||= ''; s.artist ||= ''; s.event ||= ''; s.genre ||= '';
     s.eventList = s.event.split(' / ').filter(Boolean);
-    s.hay = norm([s.title, s.artist, s.event, s.genre].join(' '));
-    s.hayArtist = norm(s.artist);
+    index(s);
     songs.set(s.id, s);
     if (s.old != null) byOldId.set(s.old, s.id);
     if (s.yt) videoCount++;
@@ -36,6 +61,7 @@ const notTop = s => !s.bof || s.bof > 50;
 export const PRESETS = {
   free: { name: 'Ứng viên Free', hint: '80–150 BPM, 1.000–30.000 lượt xem, ngoài top 50 BOF, không phải Core, trừ vài artist để dành cho Story', test: s => slow(s) && s.views >= 1000 && s.views <= 30000 && notTop(s) && !/core/i.test(s.genre) && !/Juka_Box|庭師|Niwashi|^Aoi\b|Jehezukiel/i.test(s.artist) },
   soft: { name: 'Nhạc nhẹ', hint: 'Piano, jazz, pop, chill và các thể loại gần, 80–150 BPM, ngoài top 50 BOF', test: s => slow(s) && notTop(s) && /piano|jazz|chill|ambient|ballad|bossa|pop|folk|swing|acoustic|lo-fi/i.test(s.genre) && !/core/i.test(s.genre) },
+  noartist: { name: 'Chưa có nghệ sĩ', hint: 'Những bài còn thiếu tên nghệ sĩ', test: s => !s.artist },
   nobpm: { name: 'Chưa rõ BPM', hint: 'Thiếu BPM hoặc BPM chưa được xác nhận', test: s => s.bpmMin == null || !!s.approx }
 };
 

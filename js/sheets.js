@@ -1,6 +1,6 @@
 import { $, $$, esc, icon, badge, fmt, clamp, langAttr, copyText, download, today, snack } from './util.js';
-import { songs, events, RANKS, PRESETS, emptyFilter, matcher, bpmText, watchUrl, searchUrl, pageUrl, norm } from './songs.js';
-import { state, STATUS, MOODS, moodText, mark, statusOf, patch, rate, pool, saveSettings, saveUsed, backup, readBackup, restore, fillMarks, resetAll, changed } from './store.js';
+import { songs, original, events, RANKS, PRESETS, emptyFilter, matcher, bpmText, watchUrl, searchUrl, pageUrl, norm } from './songs.js';
+import { state, STATUS, MOODS, moodText, mark, statusOf, patch, rate, pool, saveSettings, saveUsed, backup, readBackup, restore, fillMarks, setFix, resetAll, changed } from './store.js';
 import { act, audition, copyId, openYouTube, current, isWide, setSource, retheme, drawLength, refresh } from './listen.js';
 import * as packs from './packs.js';
 import * as player from './player.js';
@@ -74,9 +74,10 @@ export function songForm(s, { compact = false } = {}) {
     <div class="group wrap">
       ${compact || !s.yt || s.id === state.deck.current ? '' : `<button class="btn primary" type="button" data-do="play">${icon('play_arrow')}Nghe</button>`}
       <button class="btn" type="button" data-do="youtube">${icon(s.yt ? 'open_in_new' : 'travel_explore')}${s.yt ? 'YouTube' : 'Tìm trên YouTube'}</button>
-      <button class="btn" type="button" data-do="copy">${icon('content_copy')}ID ${s.id}</button></div>
+      <button class="btn" type="button" data-do="copy">${icon('content_copy')}ID ${s.id}</button>
+      <button class="btn" type="button" data-do="meta">${icon('edit_note')}Sửa thông tin</button></div>
     <dl class="group data">
-      <dt>Nghệ sĩ</dt><dd>${s.artist ? `<button type="button" class="linkish" data-do="artist"${langAttr(s.artist)}>${esc(s.artist)}</button>` : 'Chưa rõ'}</dd>
+      <dt>Nghệ sĩ</dt><dd>${s.artist ? `<button type="button" class="linkish" data-do="artist"${langAttr(s.artist)}>${esc(s.artist)}</button>` : '<button type="button" class="linkish" data-do="meta">Thêm nghệ sĩ</button>'}</dd>
       <dt>Event</dt><dd>${s.eventList.map(e => `<button type="button" class="linkish" data-event="${esc(e)}">${esc(e)}</button>`).join(', ')}${s.bof ? `, hạng ${s.bof}` : ''}</dd>
       ${s.genre ? `<dt>Thể loại</dt><dd>${esc(s.genre)}</dd>` : ''}
       <dt>Hạng</dt><dd>${s.rank || 'Chưa xếp'}</dd>
@@ -106,6 +107,7 @@ export function songForm(s, { compact = false } = {}) {
     if (a === 'play') { await closeSheet(); audition(s.id); go('listen'); }
     if (a === 'youtube') openYouTube(s);
     if (a === 'copy') copyId(s.id);
+    if (a === 'meta') { el.flush(); openMeta(s.id, compact); }
   });
   return el;
 }
@@ -166,6 +168,26 @@ export function openApprove(id) {
   const body = node('<div class="approve"></div>'); body.append(tabs, picker, choose); paint();
   openSheet('Duyệt bài này', body, [done], { onClose: () => { approving = null; removeEventListener('keydown', keys, true); } });
   tab(0); approving = id; addEventListener('keydown', keys, true);
+}
+/* Sửa tên, nghệ sĩ, thể loại, BPM. Mở từ đâu thì xong quay về đó. */
+function openMeta(id, compact) {
+  const s = songs.get(id), o = original(id), edited = state.fixes.has(id), back = () => compact ? closeSheet() : openDetail(id), num = v => v == null ? '' : String(v).replace('.', ',');
+  const field = (k, label, v, extra = '') => `<label class="field"><span>${label}</span><input data-k="${k}" autocomplete="off" spellcheck="false" value="${esc(v)}" ${extra}></label>`;
+  const el = node(`<div><div class="group">${field('title', 'Tên bài', s.title, 'maxlength="200"')}</div><div class="group">${field('artist', 'Nghệ sĩ', s.artist, 'maxlength="200"')}</div><div class="group">${field('genre', 'Thể loại', s.genre, 'maxlength="100"')}</div>
+    <div class="group two">${field('lo', 'BPM thấp nhất', num(s.bpmMin), 'inputmode="decimal" maxlength="8"')}${field('hi', 'BPM cao nhất', num(s.bpmMax), 'inputmode="decimal" maxlength="8" placeholder="Như bên trái"')}</div>
+    <div class="group"><a class="btn" href="${esc(searchUrl(o))}" target="_blank" rel="noopener">${icon('travel_explore')}Tìm trên YouTube</a></div><p class="help" role="status">${edited ? 'Bài này đã được bạn sửa.' : ''}</p></div>`);
+  const val = k => $(`[data-k=${k}]`, el).value.trim(), bpm = k => { const t = val(k).replace(',', '.'); return t ? Number(t) : null; }, say = t => { $('[role=status]', el).textContent = t; };
+  const save = button('Lưu', 'primary', async () => {
+    const lo = bpm('lo') ?? bpm('hi'), hi = bpm('hi') ?? lo;
+    if (!val('title')) return say('Tên bài đang trống.');
+    if ([lo, hi].some(v => v != null && !(v > 0 && v < 10000))) return say('BPM phải là số, ví dụ 174.');
+    // Không đụng tới BPM thì giữ nguyên, kể cả dấu "chưa xác nhận".
+    setFix(id, { title: val('title'), artist: val('artist'), genre: val('genre'), ...(lo !== s.bpmMin || hi !== s.bpmMax ? { bpmMin: lo, bpmMax: hi } : state.fixes.get(id) && 'bpmMin' in state.fixes.get(id) ? { bpmMin: s.bpmMin, bpmMax: s.bpmMax } : {}) });
+    await back(); snack('Đã lưu thông tin bài');
+  }, 'check');
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('input')) { e.preventDefault(); save.click(); } });
+  openSheet('Sửa thông tin', el, [button('Quay lại', 'text', back, 'arrow_back'), ...(edited ? [button('Bản gốc', '', async () => { setFix(id, null); await back(); snack('Đã trả về thông tin gốc'); }, 'undo')] : []), save]);
+  if (!s.artist) $('[data-k=artist]', el).focus({ preventScroll: true });
 }
 export function openNote(id) {
   if (isWide()) { go('listen'); setTimeout(() => $('#now-form textarea')?.focus(), 30); } else openDetail(id, true);
